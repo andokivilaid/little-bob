@@ -124,25 +124,60 @@ export class ModelAdapter {
       }
 
       if (msg.includes('anna')) {
-        const nameField = snapshot.elements.find(e => e.label === 'fullName' || e.elementId === 'fullName' || (e.tag === 'input' && (e as any).type !== 'hidden'));
+        const toFill = [];
+        
+        const nameField = snapshot.elements.find(e => e.label === 'fullName' || e.elementId === 'fullName');
         if (nameField && nameField.presence === 'empty') {
-          events.push({
-            id: crypto.randomUUID(),
-            type: 'action_proposal',
-            payload: {
-              actionId: crypto.randomUUID(),
-              taskId: crypto.randomUUID(),
-              documentId: snapshot.documentId,
-              navigationId: snapshot.navigationId,
-              expectedRevision: snapshot.revision,
-              type: 'fill',
-              targetElementId: nameField.elementId,
-              arguments: { value: 'Anna Tamm' },
-              expectedOutcome: 'Name filled',
-              summary: 'Fill Full Name with Anna Tamm'
-            }
-          });
+          toFill.push({ type: 'fill', targetElementId: nameField.elementId, arguments: { value: 'Anna Tamm' }, expectedOutcome: 'Name filled', summary: 'Fill Full Name with Anna Tamm' });
         }
+
+        const emailField = snapshot.elements.find(e => e.label === 'email' || e.elementId === 'email' || (e.tag === 'input' && (e as any).type === 'email'));
+        if (emailField && emailField.presence === 'empty') {
+          toFill.push({ type: 'fill', targetElementId: emailField.elementId, arguments: { value: 'anna@example.com' }, expectedOutcome: 'Email filled', summary: 'Fill Email with anna@example.com' });
+        }
+
+        const destField = snapshot.elements.find(e => e.label === 'destination' || e.elementId === 'destination' || e.tag === 'select');
+        if (destField && destField.presence === 'empty') {
+          toFill.push({ type: 'select', targetElementId: destField.elementId, arguments: { value: 'Japan' }, expectedOutcome: 'Destination selected', summary: 'Select Destination: Japan' });
+        }
+        
+        const tierField = snapshot.elements.find(e => e.tag === 'input' && (e as any).type === 'radio' && (e.value === 'Comprehensive' || e.label === 'Comprehensive'));
+        if (tierField) {
+          toFill.push({ type: 'set_checked', targetElementId: tierField.elementId, arguments: { checked: true }, expectedOutcome: 'Tier selected', summary: 'Select Tier: Comprehensive' });
+        }
+        
+        const startDate = snapshot.elements.find(e => e.label === 'startDate' || e.elementId === 'startDate' || (e.tag === 'input' && (e as any).type === 'date'));
+        if (startDate && startDate.presence === 'empty') {
+          toFill.push({ type: 'fill', targetElementId: startDate.elementId, arguments: { value: '2026-07-01' }, expectedOutcome: 'Start date filled', summary: 'Fill Start Date' });
+        }
+        
+        const endDate = snapshot.elements.find(e => e.label === 'endDate' || e.elementId === 'endDate' || (e.tag === 'input' && (e as any).type === 'date' && e.elementId !== startDate?.elementId));
+        if (endDate && endDate.presence === 'empty') {
+          toFill.push({ type: 'fill', targetElementId: endDate.elementId, arguments: { value: '2026-07-14' }, expectedOutcome: 'End date filled', summary: 'Fill End Date' });
+        }
+
+        for (const action of toFill) {
+           events.push({
+             id: crypto.randomUUID(),
+             type: 'action_proposal',
+             payload: {
+                actionId: crypto.randomUUID(),
+                taskId: crypto.randomUUID(),
+                documentId: snapshot.documentId,
+                navigationId: snapshot.navigationId,
+                expectedRevision: snapshot.revision,
+                ...action
+             }
+           });
+        }
+        
+        events.push({
+           id: crypto.randomUUID(),
+           type: 'message',
+           payload: { text: "I filled out the requested fields: Full Name, Email, Destination, Coverage Tier, and Dates." }
+        });
+
+        const submitBtn = snapshot.elements.find(e => e.label === 'submit-btn' || e.elementId === 'submit-btn' || (e.tag === 'button' && (e.text || e.label)?.toLowerCase().includes('submit')));
         
         events.push({
           id: crypto.randomUUID(),
@@ -154,7 +189,7 @@ export class ModelAdapter {
             navigationId: snapshot.navigationId,
             expectedRevision: snapshot.revision,
             type: 'submit_form',
-            targetElementId: snapshot.elements.find(e => e.tag === 'form' || e.role === 'button' && (e as any).type === 'submit')?.elementId || 'submit-btn',
+            targetElementId: submitBtn?.elementId || 'submit-btn',
             requiresConfirmation: true,
             summary: 'Submit the Travel Insurance Quote Application'
           }

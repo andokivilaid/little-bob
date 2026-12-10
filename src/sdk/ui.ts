@@ -608,9 +608,7 @@ export class WidgetUI {
     list.appendChild(div);
   }
 
-  public updateStreamingMessage(id: string, text: string, citations: any[]) {
-    const msgDiv = this.shadowRoot.getElementById(`msg-${id}`);
-    if (msgDiv) {
+  public formatMessageWithCitations(text: string, citations: any[]): string {
        let html = renderSafeMarkdown(text);
        if (citations && citations.length > 0) {
            const unique = new Map();
@@ -622,7 +620,13 @@ export class WidgetUI {
            ).join('');
            html += `<div class="citation-chips">${chips}</div>`;
        }
-       msgDiv.innerHTML = html;
+       return html;
+  }
+
+  public updateStreamingMessage(id: string, text: string, citations: any[]) {
+    const msgDiv = this.shadowRoot.getElementById(`msg-${id}`);
+    if (msgDiv) {
+       msgDiv.innerHTML = this.formatMessageWithCitations(text, citations);
        const list = this.shadowRoot.getElementById('messages');
        if (list) list.scrollTop = list.scrollHeight;
     }

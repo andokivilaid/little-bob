@@ -256,6 +256,7 @@ if ((window as any).__WEBSITE_AGENT_MOUNTED__) {
              const reader = res.body.getReader();
              const decoder = new TextDecoder();
              let buffer = '';
+             let navigated = false;
              let currentMessageId = '';
              let currentText = '';
              let lastCitations: any[] = [];
@@ -268,49 +269,65 @@ if ((window as any).__WEBSITE_AGENT_MOUNTED__) {
                      if (done) break;
                      
                      buffer += decoder.decode(value, { stream: true });
-                     const lines = buffer.split('\n');
-                     buffer = lines.pop() || '';
+                     const frames = buffer.split(/\r?\n\r?\n/);
+                     buffer = frames.pop() || '';
                      
-                     let eventType = '';
-                     let eventData = '';
-                     
-                     for (const line of lines) {
-                         if (line.startsWith('event: ')) {
-                             eventType = line.substring(7).trim();
-                         } else if (line.startsWith('data: ')) {
-                             eventData = line.substring(6).trim();
-                         } else if (line === '') {
-                             if (eventType && eventData) {
-                                 const payload = JSON.parse(eventData);
-                                 this.ui.hideThinking();
-                                 if (eventType === 'status') {
-                                     this.ui.updateStatus(payload.label);
-                                 } else if (eventType === 'text_delta') {
-                                     this.ui.clearStatus();
-                                     if (!currentMessageId) {
-                                         currentMessageId = crypto.randomUUID();
-                                         this.ui.startStreamingMessage(currentMessageId);
-                                     }
-                                     currentText += payload.delta;
-                                     this.ui.updateStreamingMessage(currentMessageId, currentText, lastCitations);
-                                 } else if (eventType === 'citation') {
-                                     lastCitations.push(payload);
-                                     if (currentMessageId) {
-                                         this.ui.updateStreamingMessage(currentMessageId, currentText, lastCitations);
-                                     }
-                                 } else if (eventType === 'action_proposal') {
-                                     this.ui.clearStatus();
-                                     await this.processAction(payload, message);
-                                 } else if (eventType === 'task_completion') {
-                                     sessionStorage.removeItem('agent_pending_task');
-                                     this.ui.endStreamingMessage(currentMessageId);
-                                     currentMessageId = '';
-                                 }
-                                 eventType = '';
-                                 eventData = '';
+                     for (const frame of frames) {
+                         let eventType = '';
+                         const dataLines: string[] = [];
+                         for (const line of frame.split(/\r?\n/)) {
+                             if (line.startsWith('event:')) eventType = line.slice(6).trim();
+                             else if (line.startsWith('data:')) dataLines.push(line.slice(5).trim());
+                         }
+                         const eventData = dataLines.join('\n');
+                         if (!eventType || !eventData) continue;
+                         
+                         const payload = JSON.parse(eventData);
+                         this.ui.hideThinking();
+                         if (eventType === 'status') {
+                             this.ui.updateStatus(payload.label);
+                         } else if (eventType === 'text_delta') {
+                             this.ui.clearStatus();
+                             if (!currentMessageId) {
+                                 currentMessageId = crypto.randomUUID();
+                                 this.ui.startStreamingMessage(currentMessageId);
                              }
+                             currentText += payload.delta;
+                             this.ui.updateStreamingMessage(currentMessageId, currentText, lastCitations);
+                         } else if (eventType === 'citation') {
+                             lastCitations.push(payload);
+                             if (currentMessageId) {
+                                 this.ui.updateStreamingMessage(currentMessageId, currentText, lastCitations);
+                             }
+                         } else if (eventType === 'action_proposal') {
+                             this.ui.clearStatus();
+                             if (payload.type === 'navigate') {
+                                 sessionStorage.setItem('agent_pending_task', message);
+                                 sessionStorage.setItem('agent_panel_open', 'true');
+                                 navigated = true;
+                             }
+                             await this.processAction(payload, message);
+                         } else if (eventType === 'task_completion') {
+                             if (!navigated) {
+                                 sessionStorage.removeItem('agent_pending_task');
+                             }
+                             this.ui.endStreamingMessage(currentMessageId);
+                             if (currentText) {
+                                 const finalHtml = this.ui.formatMessageWithCitations(currentText, lastCitations);
+                                 this.persistMessage('Agent', finalHtml, 'agent');
+                             }
+                             currentMessageId = '';
+                             currentText = '';
+                             lastCitations = [];
                          }
                      }
+                 }
+                 if (currentText) {
+                     const finalHtml = this.ui.formatMessageWithCitations(currentText, lastCitations);
+                     this.persistMessage('Agent', finalHtml, 'agent');
+                     currentMessageId = '';
+                     currentText = '';
+                     lastCitations = [];
                  }
              } catch (err: any) {
                  if (err.name === 'AbortError') {
@@ -342,22 +359,23 @@ if ((window as any).__WEBSITE_AGENT_MOUNTED__) {
     }
 
     private async processAction(payload: any, originalMessage: string) {
-       if (this.config.requireConfirmation !== false) {
-           payload.requiresConfirmation = true;
-       } else {
-           if (payload.type !== 'submit_form') {
-               payload.requiresConfirmation = false;
-           } else {
-               payload.requiresConfirmation = true;
-           }
-       }
+       payload.requiresConfirmation = payload.type === 'submit_form' && this.config.requireConfirmation !== false;
        
        this.ui.showActionProgress(payload);
        const result = await executeAction(payload, async (a) => await this.ui.requestConfirmation(a));
        this.ui.updateActionProgress(payload.actionId, result.status);
+
+       try {
+           fetch(`${this.apiBase}/api/v1/action-results`, {
+               method: 'POST',
+               headers: { 'Content-Type': 'application/json' },
+               body: JSON.stringify(result)
+           }).catch(() => {});
+       } catch (e) {}
        
        if (payload.type === 'navigate') {
           sessionStorage.setItem('agent_pending_task', originalMessage);
+          sessionStorage.setItem('agent_panel_open', 'true');
        }
     }
 

@@ -65,6 +65,7 @@ export async function executeAction(action: ActionProposal, onConfirmRequest: (a
       (el as HTMLElement).click();
       result.status = 'success';
     } else if (action.type === 'fill') {
+      if (cursor) cursor.clickRipple();
       const input = el as HTMLInputElement;
       const nativeInputValueSetter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value")?.set;
       const nativeTextAreaValueSetter = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, "value")?.set;
@@ -81,6 +82,7 @@ export async function executeAction(action: ActionProposal, onConfirmRequest: (a
       input.dispatchEvent(new Event('change', { bubbles: true }));
       result.status = 'success';
     } else if (action.type === 'select') {
+      if (cursor) cursor.clickRipple();
       const select = el as HTMLSelectElement;
       const nativeSelectValueSetter = Object.getOwnPropertyDescriptor(window.HTMLSelectElement.prototype, "value")?.set;
       if (nativeSelectValueSetter) {

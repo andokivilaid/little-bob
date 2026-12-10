@@ -174,6 +174,39 @@
         "skipped": 0,
         "failed": 0
       }
+    },
+    {
+      "jobId": "job_a609cb9c-2a6c-4d5e-a1d2-fedca291660d",
+      "status": "ready",
+      "counts": {
+        "discovered": 3,
+        "fetched": 3,
+        "indexed": 3,
+        "skipped": 0,
+        "failed": 0
+      }
+    },
+    {
+      "jobId": "job_ac9cdeb3-1b37-400f-bdc1-691c6b401313",
+      "status": "ready",
+      "counts": {
+        "discovered": 3,
+        "fetched": 3,
+        "indexed": 3,
+        "skipped": 0,
+        "failed": 0
+      }
+    },
+    {
+      "jobId": "job_61a0578a-22a5-4204-97e4-484e784dfbd7",
+      "status": "ready",
+      "counts": {
+        "discovered": 3,
+        "fetched": 3,
+        "indexed": 3,
+        "skipped": 0,
+        "failed": 0
+      }
     }
   ],
   "logs": [
@@ -605,13 +638,14 @@
     }
   ],
   "config": {
-    "widgetTitle": "Assistant",
-    "welcomeMessage": "How can I help you today?",
-    "brandColor": "#2563eb",
-    "animatedCursor": true,
     "requireConfirmation": true,
+    "allowAssistMode": true,
+    "animatedCursor": true,
     "pauseOnClose": true,
-    "excludeSelectors": "",
-    "redactSelectors": ""
+    "brandColor": "#ff0000",
+    "welcomeMessage": "How can I help you today?",
+    "widgetTitle": "Nordic Helper",
+    "excludeSelectors": ".private-notes",
+    "redactSelectors": "input[name=\"ssn\"]"
   }
 }

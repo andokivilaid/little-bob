@@ -34,6 +34,21 @@ export class WidgetUI {
   public onAdminSave: ((config: any) => Promise<boolean>) | null = null;
   public onCrawl: (() => void) | null = null;
   public latestConfig: any = {};
+  public applyConfig(cfg: any) {
+    this.latestConfig = cfg;
+    const title = this.shadowRoot.querySelector('.header-title');
+    if (title) title.textContent = cfg.widgetTitle || 'Assistant';
+    
+    if (cfg.brandColor) {
+       this.container.style.setProperty('--brand-color', cfg.brandColor);
+       try { (this.shadowRoot.querySelector('style') as HTMLStyleElement)?.sheet?.insertRule(`:host { --brand-color: ${cfg.brandColor}; }`, 0); } catch(e){}
+    }
+
+    const welcomeMsg = this.shadowRoot.getElementById('welcome-msg');
+    if (welcomeMsg && this.shadowRoot.querySelectorAll('.msg').length === 1) {
+       welcomeMsg.textContent = cfg.welcomeMessage || 'How can I help you today?';
+    }
+  }
   public stopGeneration: (() => void) | null = null;
   
   constructor(onSendMessage: (msg: string) => void, onModeChange: (mode: AssistantMode) => void) {
@@ -213,7 +228,18 @@ export class WidgetUI {
         </div>
         
         <div class="tab-content" id="admin-tab">
-          <div class="admin-content">
+          <div id="admin-login" style="padding:20px; display:flex; flex-direction:column; gap:12px;">
+            <h3>Admin Access</h3>
+            <input type="password" id="admin-pin" autocomplete="one-time-code" data-1p-ignore data-lpignore="true" placeholder="Enter PIN (default: admin)" style="padding:8px 12px; border:1px solid #cbd5e1; border-radius:6px; font-size:14px;" />
+            <button id="admin-login-btn" style="background:var(--brand-color,#2563eb); color:white; border:none; padding:8px 16px; border-radius:6px; cursor:pointer; font-weight:500;">Unlock</button>
+            <div id="admin-pin-error" role="alert" style="color:#ef4444; font-size:13px; display:none;">Incorrect PIN. Please try again.</div>
+          </div>
+          <div class="admin-content" id="admin-settings" style="display:none;">
+            <div class="admin-group">
+              <h3>Status</h3>
+              <div class="admin-field"><label>Active Model</label><input type="text" value="Google Gemini Interactions API (gemini-4-hydrogen)" disabled style="background:#f1f5f9; color:#64748b;"></div>
+              <div class="admin-field"><label>Current Origin</label><input type="text" id="cfg-origin" disabled style="background:#f1f5f9; color:#64748b;"></div>
+            </div>
             <div class="admin-group">
               <h3>Appearance</h3>
               <div class="admin-field"><label>Widget Title</label><input type="text" id="cfg-widgetTitle"></div>
@@ -221,12 +247,29 @@ export class WidgetUI {
               <div class="admin-field"><label>Brand Color</label><input type="color" id="cfg-brandColor"></div>
             </div>
             <div class="admin-group">
-              <h3>Behavior</h3>
+              <h3>Behavior & Cursor</h3>
               <div class="admin-field checkbox"><input type="checkbox" id="cfg-animatedCursor"><label>Show Animated Cursor</label></div>
-              <div class="admin-field checkbox"><input type="checkbox" id="cfg-requireConfirmation"><label>Require Confirmation for Actions</label></div>
-              <div class="admin-field checkbox"><input type="checkbox" id="cfg-pauseOnClose"><label>Pause Tasks on Close</label></div>
+              <div class="admin-field checkbox"><input type="checkbox" id="cfg-requireConfirmation"><label>Require Confirmation</label></div>
+              <div class="admin-field checkbox"><input type="checkbox" id="cfg-pauseOnClose"><label>Pause on Close</label></div>
             </div>
-            <button class="btn-save" id="btn-save">Save Settings</button>
+            <div class="admin-group">
+              <h3>No-code Rules</h3>
+              <div class="admin-field"><label>Exclude Selectors (comma separated)</label><input type="text" id="cfg-excludeSelectors"></div>
+              <div class="admin-field"><label>Redact Value Selectors (comma separated)</label><input type="text" id="cfg-redactSelectors"></div>
+            </div>
+            <div class="admin-group">
+              <h3>Knowledge Base</h3>
+              <button id="btn-crawl" style="background:#f1f5f9; color:#0f172a; border:1px solid #cbd5e1; padding:8px 16px; border-radius:6px; cursor:pointer; font-weight:500;">Index this website</button>
+              <div id="admin-crawl-status" style="display:inline-block; margin-left:12px; font-size:13px; color:#15803d;"></div>
+            </div>
+            <div class="admin-group">
+              <h3>Embed Snippet</h3>
+              <button id="btn-copy-snippet" style="background:#f1f5f9; color:#0f172a; border:1px solid #cbd5e1; padding:8px 16px; border-radius:6px; cursor:pointer; font-weight:500;">Copy Script Tag</button>
+            </div>
+            <div style="display:flex; align-items:center; gap:12px; margin-top:16px;">
+               <button class="btn-save" id="btn-save-admin" style="background:var(--brand-color,#2563eb); color:white; border:none; padding:10px 20px; border-radius:6px; cursor:pointer; font-weight:500;">Save Settings</button>
+               <span id="admin-save-status" style="display:none; font-size:14px; font-weight:500;"></span>
+            </div>
           </div>
         </div>
       </div>
@@ -309,40 +352,86 @@ export class WidgetUI {
       });
     });
 
-    const btnSave = this.shadowRoot.getElementById('btn-save');
+    const loginPanel = this.shadowRoot.getElementById('admin-login');
+    const settingsPanel = this.shadowRoot.getElementById('admin-settings');
+    const pinInput = this.shadowRoot.getElementById('admin-pin') as HTMLInputElement;
+    const btnLogin = this.shadowRoot.getElementById('admin-login-btn');
+    const pinError = this.shadowRoot.getElementById('admin-pin-error');
+    const btnSave = this.shadowRoot.getElementById('btn-save-admin') as HTMLButtonElement;
+    const saveStatus = this.shadowRoot.getElementById('admin-save-status');
+    const btnCrawl = this.shadowRoot.getElementById('btn-crawl') as HTMLButtonElement;
+    const crawlStatus = this.shadowRoot.getElementById('admin-crawl-status');
+    const btnCopy = this.shadowRoot.getElementById('btn-copy-snippet') as HTMLButtonElement;
+    const originInput = this.shadowRoot.getElementById('cfg-origin') as HTMLInputElement;
+
+    const tryUnlock = () => {
+      if (pinInput.value === 'admin') {
+        sessionStorage.setItem('admin_unlocked', '1');
+        pinInput.value = '';
+        if (pinError) pinError.style.display = 'none';
+        this.populateAdmin();
+      } else {
+        if (pinError) pinError.style.display = 'block';
+      }
+    };
+
+    btnLogin?.addEventListener('click', tryUnlock);
+    pinInput?.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') tryUnlock();
+    });
+
+    btnAdmin?.addEventListener('click', () => {
+      if (originInput) originInput.value = window.location.origin;
+    });
+
+    btnCopy?.addEventListener('click', () => {
+       const apiBase = window.location.origin.includes('localhost') ? 'http://localhost:3000' : 'https://try-website-agent.vercel.app';
+       const projectId = 'demo-project';
+       const snippet = `<script defer src="${apiBase}/sdk/v1/widget.js" data-project-id="${projectId}"></script>`;
+       navigator.clipboard.writeText(snippet);
+       const oldText = btnCopy.innerText;
+       btnCopy.innerText = '✓ Copied!';
+       setTimeout(() => { btnCopy.innerText = oldText; }, 2500);
+    });
+
+    btnCrawl?.addEventListener('click', () => {
+       if (this.onCrawl) {
+          btnCrawl.disabled = true;
+          btnCrawl.innerText = 'Indexing...';
+          this.onCrawl();
+       }
+    });
+
     btnSave?.addEventListener('click', async () => {
       if (this.onAdminSave) {
-        const cfg = {
-          animatedCursor: (this.shadowRoot.getElementById('cfg-animatedCursor') as HTMLInputElement).checked,
-          requireConfirmation: (this.shadowRoot.getElementById('cfg-requireConfirmation') as HTMLInputElement).checked,
-          pauseOnClose: (this.shadowRoot.getElementById('cfg-pauseOnClose') as HTMLInputElement).checked,
-          widgetTitle: (this.shadowRoot.getElementById('cfg-widgetTitle') as HTMLInputElement).value,
-          welcomeMessage: (this.shadowRoot.getElementById('cfg-welcomeMessage') as HTMLInputElement).value,
-          brandColor: (this.shadowRoot.getElementById('cfg-brandColor') as HTMLInputElement).value,
-        };
+        btnSave.disabled = true;
         btnSave.innerText = 'Saving...';
-        await this.onAdminSave(cfg);
+        const cfg = {
+          widgetTitle: (this.shadowRoot.getElementById('cfg-widgetTitle') as HTMLInputElement)?.value || 'Assistant',
+          welcomeMessage: (this.shadowRoot.getElementById('cfg-welcomeMessage') as HTMLInputElement)?.value || 'How can I help you today?',
+          brandColor: (this.shadowRoot.getElementById('cfg-brandColor') as HTMLInputElement)?.value || '#2563eb',
+          animatedCursor: (this.shadowRoot.getElementById('cfg-animatedCursor') as HTMLInputElement)?.checked ?? true,
+          requireConfirmation: (this.shadowRoot.getElementById('cfg-requireConfirmation') as HTMLInputElement)?.checked ?? true,
+          pauseOnClose: (this.shadowRoot.getElementById('cfg-pauseOnClose') as HTMLInputElement)?.checked ?? true,
+          excludeSelectors: (this.shadowRoot.getElementById('cfg-excludeSelectors') as HTMLInputElement)?.value || '',
+          redactSelectors: (this.shadowRoot.getElementById('cfg-redactSelectors') as HTMLInputElement)?.value || ''
+        };
+        const ok = await this.onAdminSave(cfg);
+        btnSave.disabled = false;
         btnSave.innerText = 'Save Settings';
+        if (saveStatus) {
+           saveStatus.style.display = 'inline-block';
+           if (ok) {
+              saveStatus.style.color = '#15803d';
+              saveStatus.innerText = '✓ Settings saved';
+           } else {
+              saveStatus.style.color = '#ef4444';
+              saveStatus.innerText = '✗ Save failed';
+           }
+           setTimeout(() => { saveStatus.style.display = 'none'; }, 3500);
+        }
       }
     });
-  }
-
-  public applyConfig(cfg: any) {
-    if (!cfg) return;
-    this.latestConfig = { ...this.latestConfig, ...cfg };
-    if (cfg.brandColor) {
-      this.container.style.setProperty('--brand-color', cfg.brandColor);
-    }
-    if (cfg.widgetTitle) {
-      const t = this.shadowRoot.getElementById('widget-title');
-      if (t) t.innerText = cfg.widgetTitle;
-    }
-    if (cfg.welcomeMessage) {
-      const w = this.shadowRoot.getElementById('welcome-msg');
-      if (w && w.innerText.startsWith('How can I help')) {
-         w.innerText = cfg.welcomeMessage;
-      }
-    }
   }
 
   public populateAdmin() {

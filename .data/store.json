@@ -97,6 +97,28 @@
         "skipped": 0,
         "failed": 0
       }
+    },
+    {
+      "jobId": "job_44ca9573-e027-4511-8e0b-bf238dc42251",
+      "status": "ready",
+      "counts": {
+        "discovered": 3,
+        "fetched": 3,
+        "indexed": 3,
+        "skipped": 0,
+        "failed": 0
+      }
+    },
+    {
+      "jobId": "job_6fb3337c-d2cf-4b5f-9043-211e95c368ca",
+      "status": "ready",
+      "counts": {
+        "discovered": 3,
+        "fetched": 3,
+        "indexed": 3,
+        "skipped": 0,
+        "failed": 0
+      }
     }
   ],
   "logs": [
@@ -528,14 +550,10 @@
     }
   ],
   "config": {
-    "requireConfirmation": false,
-    "allowAssistMode": true,
+    "widgetTitle": "Assistant",
+    "brandColor": "#2563eb",
     "animatedCursor": true,
-    "pauseOnClose": true,
-    "brandColor": "#ff0000",
-    "welcomeMessage": "How can I help you today?",
-    "widgetTitle": "Nordic Helper",
-    "excludeSelectors": ".private-notes",
-    "redactSelectors": "input[name=\"ssn\"], input[name=\"personalId\"]"
+    "requireConfirmation": true,
+    "pauseOnClose": true
   }
 }

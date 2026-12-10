@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react';
 export default function Console() {
   const [status, setStatus] = useState("idle");
   const [data, setData] = useState<any>(null);
+  const [copyText, setCopyText] = useState("Copy Snippet");
 
   const fetchOverview = async () => {
     try {
@@ -45,7 +46,11 @@ export default function Console() {
           <pre className="bg-gray-100 p-3 rounded text-sm overflow-x-auto">
             {`<script defer src="/sdk/v1/widget.js" data-project-id="site_demo_nordic_travel"></script>`}
           </pre>
-          <button className="mt-4 bg-gray-200 hover:bg-gray-300 px-4 py-2 rounded text-sm font-medium" onClick={() => navigator.clipboard.writeText(`<script defer src="/sdk/v1/widget.js" data-project-id="site_demo_nordic_travel"></script>`)}>Copy Snippet</button>
+          <button className="mt-4 bg-gray-200 hover:bg-gray-300 px-4 py-2 rounded text-sm font-medium" onClick={() => {
+            navigator.clipboard.writeText(`<script defer src="/sdk/v1/widget.js" data-project-id="site_demo_nordic_travel"></script>`);
+            setCopyText("✓ Copied!");
+            setTimeout(() => setCopyText("Copy Snippet"), 2500);
+          }}>{copyText}</button>
           
           {data && (
             <div className="mt-6 pt-6 border-t">

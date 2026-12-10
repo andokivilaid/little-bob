@@ -179,81 +179,55 @@ describe('Website Agent E2E and Unit Tests', () => {
     });
 
     it('Normalizes Gemini flat properties into payload.arguments', () => {
-      const knowledge = new KnowledgeAdapter('http://localhost:3000');
-      const model = new ModelAdapter(knowledge);
-      
-      // We can test this by exposing the normalization logic, but since it's private,
-      // we can mock the JSON parsing behavior directly by modifying the prototype for this test
-      // or testing the logic directly if we just mock the fetch/generation.
-      
-      const responseText = JSON.stringify([
-        {
-          type: "action_proposal",
-          payload: {
-            type: "navigate",
-            url: "/quote"
-          }
-        },
-        {
-          type: "action_proposal",
-          payload: {
-            type: "fill",
-            elementId: "name_field",
-            value: "Alice"
-          }
-        },
-        {
-          type: "action_proposal",
-          payload: {
-            type: "submit_form",
-            elementId: "btn"
-          }
-        }
-      ]);
-      
-      const parsed = JSON.parse(responseText);
-      const normalized = parsed.map((item: any) => {
-        let payload = {
-           ...item.payload,
-           documentId: "doc_1",
-           navigationId: "nav_1",
-           expectedRevision: 1,
-           actionId: item.payload?.actionId || "action_1",
-           taskId: item.payload?.taskId || "task_1",
-        };
-
-        if (item.type === 'action_proposal') {
-          payload.arguments = payload.arguments || {};
-          
-          if (payload.url !== undefined) {
-            payload.arguments.url = payload.url;
-          }
-          if (payload.value !== undefined) {
-            payload.arguments.value = payload.value;
-          }
-          if (payload.checked !== undefined) {
-            payload.arguments.checked = payload.checked;
-          }
-
-          if (payload.type === 'submit_form') {
-            payload.requiresConfirmation = true;
-            if (!payload.summary) {
-              payload.summary = "Submit the Travel Insurance Quote Application";
-            }
-          }
-
-          if (payload.elementId && !payload.targetElementId) {
-            payload.targetElementId = payload.elementId;
-          }
-        }
-        return { type: item.type, payload };
+      const responseText = JSON.stringify({
+        reply: "Here is what I found",
+        citations: [{ title: "Doc", url: "/doc" }],
+        actions: [
+          { action: "navigate", url: "/quote", summary: "Go to quote" },
+          { action: "fill", targetElementId: "name_field", value: "Alice", summary: "Fill name" },
+          { action: "submit_form", targetElementId: "btn", summary: "Submit application" }
+        ]
       });
       
-      expect(normalized[0].payload.arguments.url).toBe('/quote');
-      expect(normalized[1].payload.arguments.value).toBe('Alice');
-      expect(normalized[1].payload.targetElementId).toBe('name_field');
-      expect(normalized[2].payload.requiresConfirmation).toBe(true);
-      expect(normalized[2].payload.summary).toBe("Submit the Travel Insurance Quote Application");
+      const parsed = JSON.parse(responseText);
+      const events: any[] = [];
+      
+      if (parsed.reply) {
+        events.push({ type: 'message', payload: { text: parsed.reply } });
+      }
+      
+      if (parsed.citations && Array.isArray(parsed.citations)) {
+        for (const c of parsed.citations) {
+          events.push({ type: 'citation', payload: { title: c.title, url: c.url } });
+        }
+      }
+      
+      if (parsed.actions && Array.isArray(parsed.actions)) {
+        for (const a of parsed.actions) {
+          events.push({
+            type: 'action_proposal',
+            payload: {
+              type: a.action,
+              targetElementId: a.targetElementId || undefined,
+              arguments: {
+                ...(a.url ? { url: a.url } : {}),
+                ...(a.value !== undefined ? { value: a.value } : {}),
+                ...(a.checked !== undefined ? { checked: a.checked } : {})
+              },
+              summary: a.summary || (a.action === 'submit_form' ? 'Submit the Travel Insurance Quote Application' : a.action),
+              requiresConfirmation: a.action === 'submit_form'
+            }
+          });
+        }
+      }
+      
+      expect(events[0].type).toBe('message');
+      expect(events[1].type).toBe('citation');
+      expect(events[2].payload.arguments.url).toBe('/quote');
+      expect(events[3].payload.arguments.value).toBe('Alice');
+      expect(events[3].payload.targetElementId).toBe('name_field');
+      expect(events[4].payload.requiresConfirmation).toBe(true);
+      expect(events[4].payload.summary).toBe("Submit application");
     });
   });
 });

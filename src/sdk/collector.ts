@@ -51,13 +51,21 @@ export function collectSnapshot(): PageSnapshot {
 
   for (const el of rawElements) {
     if (el.closest('[data-agent-ignore]')) continue;
+    let excludedByConfig = false;
     if (currentConfig.excludeSelectors) {
-       try {
-         if (el.closest(currentConfig.excludeSelectors)) continue;
-       } catch (e) {
-         // Invalid selector
-       }
+      const selectors = currentConfig.excludeSelectors.split(',').map((s: string) => s.trim()).filter(Boolean);
+      for (const sel of selectors) {
+        try {
+          if (el.closest(sel)) {
+            excludedByConfig = true;
+            break;
+          }
+        } catch (e) {
+          // Invalid selector
+        }
+      }
     }
+    if (excludedByConfig) continue;
     
     let elId = el.getAttribute('data-agent-id');
     if (!elId) {
@@ -139,8 +147,22 @@ export function collectSnapshot(): PageSnapshot {
     });
   }
 
-  const headings = Array.from(document.querySelectorAll('h1, h2, h3')).map(h => (h as HTMLElement).innerText).filter(Boolean);
-  const mainText = document.body.textContent || "".substring(0, 5000);
+  const clone = document.body.cloneNode(true) as HTMLElement;
+  clone.querySelectorAll('script, style, noscript, [data-agent-ignore], #website-agent-widget, #agent-cursor, #agent-cursor-highlight').forEach(el => el.remove());
+
+  if (currentConfig.excludeSelectors) {
+    const selectors = currentConfig.excludeSelectors.split(',').map((s: string) => s.trim()).filter(Boolean);
+    for (const sel of selectors) {
+      try {
+        clone.querySelectorAll(sel).forEach(el => el.remove());
+      } catch (e) {
+        // Invalid selector
+      }
+    }
+  }
+
+  const headings = Array.from(clone.querySelectorAll('h1, h2, h3')).map(h => (h as HTMLElement).innerText).filter(Boolean);
+  const mainText = clone.textContent || "";
 
   return {
     schemaVersion: 1,

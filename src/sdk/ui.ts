@@ -1,12 +1,49 @@
 import { ActionProposal, AssistantMode } from '../shared/contracts';
 
+function renderSafeMarkdown(text: string): string {
+  if (!text) return '';
+  // 1. Escape HTML
+  let html = text
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#039;');
+    
+  // 2. Headings (### Heading or ## Heading)
+  html = html.replace(/^(#{2,3})\s+(.*)$/gm, '<strong style="display:block; margin-top:8px; font-size:1.1em;">$2</strong>');
+  
+  // 3. Bold (**bold**)
+  html = html.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+  
+  // 4. Code (`code`)
+  html = html.replace(/`([^`]+)`/g, '<code style="background:rgba(0,0,0,0.05); padding:2px 4px; border-radius:4px; font-family:monospace; font-size:0.9em;">$1</code>');
+  
+  // 5. Links ([label](url))
+  html = html.replace(/\[([^\]]+)\]\(([^)]+)\)/g, (match, label, url) => {
+    if (/^(https?:|\/)/i.test(url)) {
+      return `<a href="${url}" target="_blank" rel="noopener noreferrer" style="color:#2563eb; text-decoration:underline;">${label}</a>`;
+    }
+    return match;
+  });
+  
+  // 6. Bullet lists (* or -)
+  html = html.replace(/^(?:[*|-])\s+(.*)$/gm, '<ul><li style="margin-left:16px;">$1</li></ul>');
+  html = html.replace(/<\/ul>\n<ul>/g, '\n'); // Merge adjacent lists
+  
+  // 7. Line breaks
+  html = html.replace(/\n/g, '<br>');
+  
+  return html;
+}
+
 export class WidgetUI {
   private shadowRoot: ShadowRoot;
   private container: HTMLElement;
   private onSendMessage: (msg: string) => void;
   private onModeChange: (mode: AssistantMode) => void;
   public mode: AssistantMode = 'auto';
-  public onAdminSave: ((config: any) => void) | null = null;
+  public onAdminSave: ((config: any) => Promise<boolean>) | null = null;
   public onCrawl: (() => void) | null = null;
   public latestConfig: any = {};
   
@@ -57,21 +94,23 @@ export class WidgetUI {
         }
         .mode-btn.active { background: white; box-shadow: 0 1px 2px rgba(0,0,0,0.1); color: #0f172a; }
         
-        .tabs { display: flex; border-bottom: 1px solid #e5e7eb; background: #f8fafc; }
+        .tabs { display: flex; border-bottom: 1px solid #e5e7eb; background: #f8fafc; flex-shrink: 0; }
         .tab-btn { flex: 1; padding: 10px; border: none; background: none; cursor: pointer; font-weight: bold; color: #64748b; }
         .tab-btn.active { color: var(--brand-color, #2563eb); border-bottom: 2px solid var(--brand-color, #2563eb); }
         
-        .tab-content { display: none; flex: 1; overflow-y: auto; flex-direction: column; }
+        .tab-content { display: none; flex: 1; overflow: hidden; flex-direction: column; min-height: 0; }
         .tab-content.active { display: flex; }
         
-        .messages { flex: 1; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
-        .msg { padding: 10px 14px; border-radius: 8px; max-width: 85%; font-size: 14px; line-height: 1.4; }
+        .messages { flex: 1; padding: 16px; display: flex; flex-direction: column; gap: 12px; overflow-y: auto; min-height: 0; }
+        .msg { padding: 10px 14px; border-radius: 8px; max-width: 85%; font-size: 14px; line-height: 1.4; word-wrap: break-word; }
         .msg.user { background: var(--brand-color, #2563eb); color: white; align-self: flex-end; }
         .msg.agent { background: #f1f5f9; color: #0f172a; align-self: flex-start; }
         .msg.system { background: #fef3c7; color: #92400e; align-self: center; font-size: 12px; text-align: center; }
         
-        .input-area { padding: 16px; border-top: 1px solid #e5e7eb; display: flex; gap: 8px; }
+        .input-area { padding: 16px; border-top: 1px solid #e5e7eb; display: flex; gap: 8px; flex-shrink: 0; }
         input[type="text"], input[type="password"], input[type="color"] { flex: 1; padding: 10px; border: 1px solid #cbd5e1; border-radius: 6px; outline: none; }
+        #chat-input { resize: none; height: 38px; line-height: 20px; padding: 8px 12px; font-family: inherit; font-size: 14px; border-radius: 8px; border: 1px solid #cbd5e1; flex: 1; outline: none; }
+        #chat-input:focus { border-color: var(--brand-color, #2563eb); box-shadow: 0 0 0 2px rgba(37,99,235,0.2); }
         input:focus { border-color: var(--brand-color, #2563eb); box-shadow: 0 0 0 2px rgba(37,99,235,0.2); }
         button.primary { padding: 10px 16px; background: var(--brand-color, #2563eb); color: white; border: none; border-radius: 6px; cursor: pointer; font-weight: 500; }
         
@@ -109,7 +148,7 @@ export class WidgetUI {
             <div class="msg agent" id="welcome-msg">How can I help you today?</div>
           </div>
           <div class="input-area">
-            <input id="chat-input" type="text" placeholder="Type a message..." aria-label="Chat input" />
+            <textarea id="chat-input" rows="1" placeholder="Type a message..." autocomplete="off" autocorrect="off" autocapitalize="sentences" spellcheck="true" data-1p-ignore data-lpignore="true" data-form-type="other" aria-label="Chat input"></textarea>
             <button id="send-btn" class="primary">Send</button>
           </div>
         </div>
@@ -117,7 +156,8 @@ export class WidgetUI {
         <div id="admin-tab" class="tab-content">
           <div id="admin-login" style="padding:16px;">
             <p>Enter owner PIN (default: admin)</p>
-            <input type="password" id="admin-pin" placeholder="PIN" />
+            <input type="password" id="admin-pin" placeholder="PIN" autocomplete="one-time-code" data-1p-ignore data-lpignore="true" />
+            <div id="admin-pin-error" role="alert" style="display:none; color:#dc2626; font-size:12px; margin-top:4px;"></div>
             <button id="admin-login-btn" class="primary" style="margin-top:8px;">Unlock</button>
           </div>
           <div id="admin-settings" class="admin-panel" style="display:none;">
@@ -169,6 +209,8 @@ export class WidgetUI {
              <div class="admin-section">
                 <h3>Knowledge Base</h3>
                 <button id="btn-crawl" class="primary">Index this website</button>
+                <div id="admin-crawl-status" style="display: none; font-size: 12px; margin-top: 8px;"></div>
+                <div id="admin-crawl-list" style="font-size: 12px; margin-top: 4px; color: #475569;"></div>
              </div>
              <div class="admin-section">
                 <h3>Embed Snippet</h3>
@@ -207,14 +249,32 @@ export class WidgetUI {
       });
     });
 
-    this.shadowRoot.getElementById('admin-login-btn')?.addEventListener('click', () => {
+    const loginAdmin = () => {
       const pin = (this.shadowRoot.getElementById('admin-pin') as HTMLInputElement).value;
+      const errorDiv = this.shadowRoot.getElementById('admin-pin-error') as HTMLElement;
       if (pin === 'admin' || pin === process.env.ADMIN_PASSCODE) {
         sessionStorage.setItem('admin_unlocked', '1');
         this.shadowRoot.getElementById('admin-login')!.style.display = 'none';
+        const adminPinEl = this.shadowRoot.getElementById('admin-pin');
+        if (adminPinEl) adminPinEl.remove();
         this.shadowRoot.getElementById('admin-settings')!.style.display = 'flex';
         this.populateAdmin();
+        if (errorDiv) errorDiv.style.display = 'none';
+      } else {
+        if (errorDiv) {
+          errorDiv.innerText = "Incorrect PIN. Please try again.";
+          errorDiv.style.display = 'block';
+        }
+        this.shadowRoot.getElementById('admin-pin')?.focus();
       }
+    };
+    this.shadowRoot.getElementById('admin-login-btn')?.addEventListener('click', loginAdmin);
+    this.shadowRoot.getElementById('admin-pin')?.addEventListener('keypress', (e) => {
+      if (e.key === 'Enter') loginAdmin();
+    });
+    this.shadowRoot.getElementById('admin-pin')?.addEventListener('input', () => {
+      const errorDiv = this.shadowRoot.getElementById('admin-pin-error') as HTMLElement;
+      if (errorDiv) errorDiv.style.display = 'none';
     });
 
     if (sessionStorage.getItem('admin_unlocked') === '1') {
@@ -233,6 +293,12 @@ export class WidgetUI {
     });
     
     this.shadowRoot.getElementById('btn-save-admin')?.addEventListener('click', async () => {
+       const btn = this.shadowRoot.getElementById('btn-save-admin') as HTMLButtonElement;
+       const status = this.shadowRoot.getElementById('admin-save-status') as HTMLElement;
+       btn.disabled = true;
+       btn.innerText = 'Saving...';
+       status.style.display = 'none';
+
        const cfg = {
          animatedCursor: (this.shadowRoot.getElementById('cfg-animatedCursor') as HTMLInputElement).checked,
          requireConfirmation: (this.shadowRoot.getElementById('cfg-requireConfirmation') as HTMLInputElement).checked,
@@ -243,23 +309,83 @@ export class WidgetUI {
          excludeSelectors: (this.shadowRoot.getElementById('cfg-excludeSelectors') as HTMLInputElement).value,
          redactSelectors: (this.shadowRoot.getElementById('cfg-redactSelectors') as HTMLInputElement).value,
        };
-       this.applyConfig(cfg);
-       if (this.onAdminSave) this.onAdminSave(cfg);
+       
+       let success = true;
+       if (this.onAdminSave) {
+         try {
+           success = await this.onAdminSave(cfg);
+         } catch (e) {
+           success = false;
+         }
+       }
+       
+       btn.disabled = false;
+       btn.innerText = 'Save Settings';
+       status.style.display = 'inline-block';
+       
+       if (success) {
+         this.applyConfig(cfg);
+         status.style.color = '#15803d';
+         status.innerText = '✓ Settings saved';
+         setTimeout(() => { status.style.display = 'none'; }, 3500);
+       } else {
+         status.style.color = '#dc2626';
+         status.innerText = 'Failed to save settings';
+       }
     });
 
     this.shadowRoot.getElementById('btn-copy-snippet')?.addEventListener('click', () => {
-       const script = `<script defer src="${window.location.origin}/sdk/v1/widget.js" data-project-id="site_demo"></script>`;
-       navigator.clipboard.writeText(script);
-       alert('Snippet copied to clipboard');
+       const wAgent = (window as any).WebsiteAgent;
+       const apiBase = wAgent && wAgent.apiBase ? wAgent.apiBase : window.location.origin;
+       const projectId = wAgent && wAgent.projectId ? wAgent.projectId : 'site_demo';
+       const script = `<script defer src="${apiBase}/sdk/v1/widget.js" data-project-id="${projectId}"></script>`;
+       navigator.clipboard.writeText(script).catch(() => {});
+       const btn = this.shadowRoot.getElementById('btn-copy-snippet') as HTMLButtonElement;
+       const oldText = btn.innerText;
+       btn.innerText = '✓ Copied!';
+       setTimeout(() => { btn.innerText = oldText; }, 2500);
     });
 
-    this.shadowRoot.getElementById('btn-crawl')?.addEventListener('click', () => {
-       if (this.onCrawl) this.onCrawl();
-       alert('Crawl started');
+    this.shadowRoot.getElementById('btn-crawl')?.addEventListener('click', async () => {
+       const btn = this.shadowRoot.getElementById('btn-crawl') as HTMLButtonElement;
+       btn.disabled = true;
+       btn.innerText = 'Indexing...';
+       
+       if (this.onCrawl) {
+         try {
+           await this.onCrawl();
+         } catch (e) {}
+       }
+       
+       btn.disabled = false;
+       btn.innerText = 'Index this website';
+       
+       const statusBadge = this.shadowRoot.getElementById('admin-crawl-status');
+       if (statusBadge && (window as any).__lastCrawlCount !== undefined) {
+         const count = (window as any).__lastCrawlCount;
+         statusBadge.style.color = '#15803d';
+         statusBadge.innerText = `✓ Indexed ${count} pages`;
+         statusBadge.style.display = 'inline-block';
+         
+         const list = this.shadowRoot.getElementById('admin-crawl-list');
+         if (list && (window as any).__lastCrawlSources) {
+           list.innerHTML = ((window as any).__lastCrawlSources as any[])
+             .slice(0, 5)
+             .map(s => `<div style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">• <a href="${s.url}" target="_blank" style="color:inherit;text-decoration:none;">${s.title || s.url}</a></div>`)
+             .join('');
+           if (((window as any).__lastCrawlSources).length > 5) {
+             list.innerHTML += `<div>+ ${((window as any).__lastCrawlSources).length - 5} more</div>`;
+           }
+         }
+       } else if (statusBadge) {
+         statusBadge.style.color = '#15803d';
+         statusBadge.innerText = `✓ Indexing completed`;
+         statusBadge.style.display = 'inline-block';
+       }
     });
 
     const send = () => {
-      const input = this.shadowRoot.getElementById('chat-input') as HTMLInputElement;
+      const input = this.shadowRoot.getElementById('chat-input') as HTMLTextAreaElement;
       const text = input.value.trim();
       if (text) {
         this.appendMessage('You', text, 'user');
@@ -269,8 +395,11 @@ export class WidgetUI {
     };
 
     this.shadowRoot.getElementById('send-btn')?.addEventListener('click', send);
-    this.shadowRoot.getElementById('chat-input')?.addEventListener('keypress', (e) => {
-      if (e.key === 'Enter') send();
+    this.shadowRoot.getElementById('chat-input')?.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !e.shiftKey) {
+        e.preventDefault();
+        send();
+      }
     });
 
     document.addEventListener('keydown', (e) => {
@@ -332,7 +461,19 @@ export class WidgetUI {
     if (!list) return;
     const div = document.createElement('div');
     div.className = `msg ${type}`;
-    div.innerHTML = text; 
+    if (type === 'agent' && text.includes('msg-body')) {
+       // text already contains HTML from citations logic. The actual message needs safe markdown.
+       const match = text.match(/<div class="msg-body">([\s\S]*?)<\/div>(.*)/);
+       if (match) {
+          div.innerHTML = `<div class="msg-body">${renderSafeMarkdown(match[1])}</div>${match[2]}`;
+       } else {
+          div.innerHTML = renderSafeMarkdown(text);
+       }
+    } else if (type === 'agent') {
+       div.innerHTML = renderSafeMarkdown(text);
+    } else {
+       div.innerText = text;
+    }
     list.appendChild(div);
     list.scrollTop = list.scrollHeight;
   }

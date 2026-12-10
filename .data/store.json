@@ -75,6 +75,28 @@
         "skipped": 0,
         "failed": 0
       }
+    },
+    {
+      "jobId": "job_69cbc758-a156-4835-a7ae-a49564eb3d50",
+      "status": "ready",
+      "counts": {
+        "discovered": 3,
+        "fetched": 3,
+        "indexed": 3,
+        "skipped": 0,
+        "failed": 0
+      }
+    },
+    {
+      "jobId": "job_d1a33c07-f00c-486b-a053-4f2548f5c332",
+      "status": "ready",
+      "counts": {
+        "discovered": 3,
+        "fetched": 3,
+        "indexed": 3,
+        "skipped": 0,
+        "failed": 0
+      }
     }
   ],
   "logs": [
@@ -425,6 +447,72 @@
       "timestamp": "2026-12-10T03:02:50.224Z",
       "action": "7e40f250-60fb-464f-a8ff-c8f5460699dd",
       "summary": "Action stale_target"
+    },
+    {
+      "logId": "dc0598dc-5a9c-4fea-a9d2-65c8e279b758",
+      "timestamp": "2026-12-10T03:04:34.586Z",
+      "action": "d5b76c8d-1f46-4fe0-aa4e-73d2b7567e17",
+      "summary": "Action success"
+    },
+    {
+      "logId": "734a58c3-a869-4711-af21-9ae9afbfce1e",
+      "timestamp": "2026-12-10T03:04:36.497Z",
+      "action": "d0ac982a-bc8a-45cb-b113-82bdf9de4337",
+      "summary": "Action success"
+    },
+    {
+      "logId": "5aa4a052-304c-4c72-9eba-246aa2a27012",
+      "timestamp": "2026-12-10T03:04:57.067Z",
+      "action": "8bdd1bf9-e880-4ec6-a90c-712061f637fd",
+      "summary": "Action success"
+    },
+    {
+      "logId": "9d2513a7-43ae-44c5-813a-8264f876e387",
+      "timestamp": "2026-12-10T03:04:58.986Z",
+      "action": "1bb360ba-381c-4bd8-bd8e-bb566a8a00ca",
+      "summary": "Action success"
+    },
+    {
+      "logId": "c7e0a068-a57d-44ea-a439-468484646350",
+      "timestamp": "2026-12-10T03:05:13.311Z",
+      "action": "1d88a14d-8e44-4973-966e-d5983174c723",
+      "summary": "Action success"
+    },
+    {
+      "logId": "05298579-963d-4dc4-b4ff-25eeaf33ea02",
+      "timestamp": "2026-12-10T03:05:39.221Z",
+      "action": "564fb85c-b915-4a2c-bace-77d752546115",
+      "summary": "Action success"
+    },
+    {
+      "logId": "4ff3ca88-3edf-4f3e-9a82-a3ae643c5dc2",
+      "timestamp": "2026-12-10T03:07:14.601Z",
+      "action": "a87f73ec-3d9a-4473-8564-13b4c5adc8b1",
+      "summary": "Action success"
+    },
+    {
+      "logId": "53a4f140-1072-47bd-8e0a-8baadb8851cf",
+      "timestamp": "2026-12-10T03:07:23.385Z",
+      "action": "8ec733bc-64fd-4907-8ac3-4dbcdf017f43",
+      "summary": "Action success"
+    },
+    {
+      "logId": "50bf27b9-f813-4c7d-a566-94092bddef83",
+      "timestamp": "2026-12-10T03:07:43.267Z",
+      "action": "4315d82c-02bb-4013-b142-15407ef825a2",
+      "summary": "Action success"
+    },
+    {
+      "logId": "ef5f8bb1-fdbf-426d-99cc-f1b196b076d4",
+      "timestamp": "2026-12-10T03:10:46.728Z",
+      "action": "208b0382-cca1-4e03-9246-cb421586f18a",
+      "summary": "Action success"
+    },
+    {
+      "logId": "a3e4369a-386b-45cd-82f8-f2b09c7d7418",
+      "timestamp": "2026-12-10T03:13:06.008Z",
+      "action": "ece3fb96-5760-47f1-be24-176b32745c6b",
+      "summary": "Action success"
     }
   ],
   "config": {
@@ -432,10 +520,10 @@
     "allowAssistMode": true,
     "animatedCursor": true,
     "pauseOnClose": true,
-    "brandColor": "#0070f3",
+    "brandColor": "#ff0000",
     "welcomeMessage": "How can I help you today?",
-    "widgetTitle": "Assistant",
-    "excludeSelectors": "",
-    "redactSelectors": ""
+    "widgetTitle": "Nordic Helper",
+    "excludeSelectors": ".private-notes",
+    "redactSelectors": "input[name=\"ssn\"], input[name=\"personalId\"]"
   }
 }

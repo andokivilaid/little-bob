@@ -40,23 +40,32 @@ if ((window as any).__WEBSITE_AGENT_MOUNTED__) {
         setConfig(this.config);
         this.cursor.setEnabled(this.config.animatedCursor !== false);
         try {
-          await fetch(`${this.apiBase}/api/v1/admin/overview`, {
+          const res = await fetch(`${this.apiBase}/api/v1/admin/overview`, {
             method: 'PATCH',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(cfg)
           });
+          return res.ok;
         } catch (e) {
           console.error("Admin save failed", e);
+          return false;
         }
       };
 
       this.ui.onCrawl = async () => {
          try {
-           await fetch(`${this.apiBase}/api/v1/admin/crawl-jobs`, {
+           const res = await fetch(`${this.apiBase}/api/v1/admin/crawl-jobs`, {
              method: 'POST',
              headers: { 'Content-Type': 'application/json' },
              body: JSON.stringify({ url: window.location.href, projectId: this.projectId })
            });
+           
+           if (res.ok) {
+             const overviewRes = await fetch(`${this.apiBase}/api/v1/admin/overview`);
+             const data = await overviewRes.json();
+             (window as any).__lastCrawlCount = data.sources?.length || 0;
+             (window as any).__lastCrawlSources = data.sources || [];
+           }
          } catch (e) {
            console.error("Crawl request failed", e);
          }
@@ -215,16 +224,34 @@ if ((window as any).__WEBSITE_AGENT_MOUNTED__) {
 
     private async processEvents(events: any[], originalMessage: string) {
       if (!events || !events.length) return;
+      
+      // Process messages first
+      const msgEvent = events.find(e => e.type === 'message');
+      const citations = events.filter(e => e.type === 'citation');
+      
+      if (msgEvent || citations.length > 0) {
+         let citationsHtml = '';
+         if (citations.length > 0) {
+             const uniqueCitations = new Map();
+             for (const c of citations) {
+                 // Remove trailing slash for deduplication
+                 let url = c.payload.url.replace(/\/$/, '');
+                 if (!uniqueCitations.has(url)) {
+                     uniqueCitations.set(url, c.payload);
+                 }
+             }
+             const chips = Array.from(uniqueCitations.values()).map(c => `<a href="${c.url}" target="_blank" rel="noopener noreferrer" style="display:inline-block; margin-right:4px; margin-top:4px; padding:2px 8px; font-size:11px; background:rgba(37,99,235,0.1); color:#2563eb; border-radius:12px; text-decoration:none;">${c.title}</a>`).join('');
+             citationsHtml = `<div style="margin-top: 8px; padding-top: 8px; border-top: 1px solid rgba(0,0,0,0.05);">Sources: ${chips}</div>`;
+         }
+         
+         const msgText = msgEvent ? msgEvent.payload.text : '';
+         const fullHtml = `<div class="msg-body">${msgText}</div>${citationsHtml}`;
+         this.ui.appendMessage('Agent', fullHtml, 'agent');
+         this.persistMessage('Agent', fullHtml, 'agent');
+      }
 
       for (const ev of events) {
-        if (ev.type === 'message') {
-          this.ui.appendMessage('Agent', ev.payload.text, 'agent');
-          this.persistMessage('Agent', ev.payload.text, 'agent');
-        } else if (ev.type === 'citation') {
-          const citation = `<em>Citation: <a href="${ev.payload.url}">${ev.payload.title}</a></em>`;
-          this.ui.appendMessage('Agent', citation, 'agent');
-          this.persistMessage('Agent', citation, 'agent');
-        } else if (ev.type === 'action_proposal') {
+        if (ev.type === 'action_proposal') {
           if (this.config.requireConfirmation !== false) {
               ev.payload.requiresConfirmation = true;
           } else {

@@ -38,7 +38,7 @@ export default function Console() {
     <div className="max-w-5xl mx-auto p-8">
       <h1 className="text-3xl font-bold mb-8">Owner Console</h1>
       
-      <div className="grid md:grid-cols-2 gap-8 mb-12">
+      <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-8 mb-12">
         <div className="bg-white p-6 border rounded-lg shadow-sm">
           <h2 className="text-xl font-semibold mb-4">Installation</h2>
           <p className="text-sm text-gray-600 mb-2">Include this snippet in your layout:</p>
@@ -57,6 +57,36 @@ export default function Console() {
           )}
         </div>
         
+        {data && (
+        <div className="bg-white p-6 border rounded-lg shadow-sm">
+          <h2 className="text-xl font-semibold mb-4">Widget Configuration</h2>
+          <div className="space-y-2 text-sm text-gray-700">
+            <div className="flex justify-between border-b pb-1">
+              <span>Title</span> <strong>{data.config?.widgetTitle}</strong>
+            </div>
+            <div className="flex justify-between border-b pb-1">
+              <span>Brand Color</span> 
+              <div className="flex items-center gap-2">
+                <span className="w-4 h-4 rounded-full border" style={{backgroundColor: data.config?.brandColor || '#2563eb'}}></span>
+                <strong>{data.config?.brandColor || '#2563eb'}</strong>
+              </div>
+            </div>
+            <div className="flex justify-between border-b pb-1">
+              <span>Animated Cursor</span> <strong>{data.config?.animatedCursor !== false ? 'Yes' : 'No'}</strong>
+            </div>
+            <div className="flex justify-between border-b pb-1">
+              <span>Require Confirm</span> <strong>{data.config?.requireConfirmation !== false ? 'Yes' : 'No'}</strong>
+            </div>
+            <div className="flex justify-between border-b pb-1">
+              <span>Exclude Selectors</span> <strong className="truncate max-w-[120px]" title={data.config?.excludeSelectors}>{data.config?.excludeSelectors || 'none'}</strong>
+            </div>
+            <div className="flex justify-between">
+              <span>Redact Selectors</span> <strong className="truncate max-w-[120px]" title={data.config?.redactSelectors}>{data.config?.redactSelectors || 'none'}</strong>
+            </div>
+          </div>
+        </div>
+        )}
+
         <div className="bg-white p-6 border rounded-lg shadow-sm">
           <h2 className="text-xl font-semibold mb-4">Knowledge Base</h2>
           <p className="text-sm text-gray-600 mb-4">Index public pages so the agent can answer questions.</p>

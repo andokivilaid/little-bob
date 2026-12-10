@@ -54,21 +54,43 @@ if ((window as any).__WEBSITE_AGENT_MOUNTED__) {
 
       this.ui.onCrawl = async () => {
          try {
+           const origin = window.location.origin;
            const res = await fetch(`${this.apiBase}/api/v1/admin/crawl-jobs`, {
              method: 'POST',
              headers: { 'Content-Type': 'application/json' },
-             body: JSON.stringify({ url: window.location.href, projectId: this.projectId })
+             body: JSON.stringify({ 
+                origin, 
+                urls: [`${origin}/`, `${origin}/conditions`, `${origin}/faq`] 
+             })
            });
            
            if (res.ok) {
+             const { jobId } = await res.json();
+             
+             // Poll for up to 5s
+             for (let i = 0; i < 5; i++) {
+                await new Promise(r => setTimeout(r, 1000));
+                if (!jobId) break; // if API didn't return jobId, just wait 1s
+                try {
+                   const statusRes = await fetch(`${this.apiBase}/api/v1/admin/crawl-jobs/${jobId}`);
+                   if (statusRes.ok) {
+                      const statusData = await statusRes.json();
+                      if (statusData.status === 'ready') break;
+                   }
+                } catch(e) {}
+             }
+
              const overviewRes = await fetch(`${this.apiBase}/api/v1/admin/overview`);
              const data = await overviewRes.json();
              (window as any).__lastCrawlCount = data.sources?.length || 0;
              (window as any).__lastCrawlSources = data.sources || [];
+             
+             return { count: data.sources?.length || 0, sources: data.sources || [] };
            }
          } catch (e) {
            console.error("Crawl request failed", e);
          }
+         return { count: 0, sources: [] };
       };
 
       this.setupObservers();

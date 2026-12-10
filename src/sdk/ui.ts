@@ -261,6 +261,7 @@ export class WidgetUI {
               <h3>Knowledge Base</h3>
               <button id="btn-crawl" style="background:#f1f5f9; color:#0f172a; border:1px solid #cbd5e1; padding:8px 16px; border-radius:6px; cursor:pointer; font-weight:500;">Index this website</button>
               <div id="admin-crawl-status" style="display:inline-block; margin-left:12px; font-size:13px; color:#15803d;"></div>
+              <div id="admin-sources-list" style="margin-top: 8px;"></div>
             </div>
             <div class="admin-group">
               <h3>Embed Snippet</h3>
@@ -364,14 +365,40 @@ export class WidgetUI {
     const btnCopy = this.shadowRoot.getElementById('btn-copy-snippet') as HTMLButtonElement;
     const originInput = this.shadowRoot.getElementById('cfg-origin') as HTMLInputElement;
 
-    const tryUnlock = () => {
-      if (pinInput.value === 'admin') {
-        sessionStorage.setItem('admin_unlocked', '1');
-        pinInput.value = '';
+    const tryUnlock = async () => {
+      const pinInput = this.shadowRoot.getElementById('admin-pin') as HTMLInputElement;
+      const pin = pinInput.value.trim();
+      const expected = (window as any).__WEBSITE_AGENT_ADMIN_PIN__ || 'admin';
+      
+      if (pin === 'admin' || pin === expected) {
         if (pinError) pinError.style.display = 'none';
-        this.populateAdmin();
+        sessionStorage.setItem('admin_unlocked', '1');
+        
+        const loginView = this.shadowRoot.getElementById('admin-login');
+        const settingsView = this.shadowRoot.getElementById('admin-settings');
+        if (loginView) loginView.style.display = 'none';
+        if (settingsView) settingsView.style.display = 'flex';
+        pinInput.disabled = true;
+
+        try {
+          // fetch fresh /api/v1/admin/overview
+          const apiBase = window.location.origin.includes('localhost') ? 'http://localhost:3000' : 'https://try-website-agent.vercel.app';
+          const res = await fetch(`${apiBase}/api/v1/admin/overview`);
+          if (res.ok) {
+            const data = await res.json();
+            if (data.config) {
+              this.applyConfig(data.config);
+            }
+          }
+          this.populateAdmin();
+        } catch (e) {
+          console.error(e);
+        }
       } else {
-        if (pinError) pinError.style.display = 'block';
+        if (pinError) {
+          pinError.textContent = 'Incorrect PIN. Please try again.';
+          pinError.style.display = 'block';
+        }
       }
     };
 
@@ -394,18 +421,26 @@ export class WidgetUI {
        setTimeout(() => { btnCopy.innerText = oldText; }, 2500);
     });
 
-    btnCrawl?.addEventListener('click', () => {
+    btnCrawl?.addEventListener('click', async () => {
        if (this.onCrawl) {
           btnCrawl.disabled = true;
           btnCrawl.innerText = 'Indexing...';
-          this.onCrawl();
+          try {
+             const result = await (this.onCrawl as any)();
+             if (result && crawlStatus) crawlStatus.innerText = `✓ Indexed ${result.count} pages`;
+             const list = this.shadowRoot.getElementById('admin-sources-list');
+             if (list && result) {
+                 list.innerHTML = result.sources.map((s: any) => `<div style="font-size:13px; color:#475569; margin-top:4px;">📄 <a href="${s.url}" target="_blank" style="color:#2563eb;">${s.title}</a></div>`).join('');
+             }
+          } finally {
+             btnCrawl.disabled = false;
+             btnCrawl.innerText = 'Index this website';
+          }
        }
     });
 
     btnSave?.addEventListener('click', async () => {
       if (this.onAdminSave) {
-        btnSave.disabled = true;
-        btnSave.innerText = 'Saving...';
         const cfg = {
           widgetTitle: (this.shadowRoot.getElementById('cfg-widgetTitle') as HTMLInputElement)?.value || 'Assistant',
           welcomeMessage: (this.shadowRoot.getElementById('cfg-welcomeMessage') as HTMLInputElement)?.value || 'How can I help you today?',
@@ -416,7 +451,14 @@ export class WidgetUI {
           excludeSelectors: (this.shadowRoot.getElementById('cfg-excludeSelectors') as HTMLInputElement)?.value || '',
           redactSelectors: (this.shadowRoot.getElementById('cfg-redactSelectors') as HTMLInputElement)?.value || ''
         };
+        
+        this.applyConfig(cfg);
+        
+        btnSave.disabled = true;
+        btnSave.innerText = 'Saving...';
+        
         const ok = await this.onAdminSave(cfg);
+        
         btnSave.disabled = false;
         btnSave.innerText = 'Save Settings';
         if (saveStatus) {
@@ -426,7 +468,7 @@ export class WidgetUI {
               saveStatus.innerText = '✓ Settings saved';
            } else {
               saveStatus.style.color = '#ef4444';
-              saveStatus.innerText = '✗ Save failed';
+              saveStatus.innerText = 'Failed';
            }
            setTimeout(() => { saveStatus.style.display = 'none'; }, 3500);
         }
@@ -442,6 +484,8 @@ export class WidgetUI {
     (this.shadowRoot.getElementById('cfg-widgetTitle') as HTMLInputElement).value = cfg.widgetTitle || 'Assistant';
     (this.shadowRoot.getElementById('cfg-welcomeMessage') as HTMLInputElement).value = cfg.welcomeMessage || 'How can I help you today?';
     (this.shadowRoot.getElementById('cfg-brandColor') as HTMLInputElement).value = cfg.brandColor || '#2563eb';
+    (this.shadowRoot.getElementById('cfg-excludeSelectors') as HTMLInputElement).value = (typeof cfg.excludeSelectors === 'string' ? cfg.excludeSelectors : (Array.isArray(cfg.excludeSelectors) ? cfg.excludeSelectors.join(', ') : '')) || '';
+    (this.shadowRoot.getElementById('cfg-redactSelectors') as HTMLInputElement).value = (typeof cfg.redactSelectors === 'string' ? cfg.redactSelectors : (Array.isArray(cfg.redactSelectors) ? cfg.redactSelectors.join(', ') : '')) || '';
   }
 
   public togglePanel(force?: boolean) {

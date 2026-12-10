@@ -88,18 +88,25 @@ export async function executeAction(action: ActionProposal, onConfirmRequest: (a
       result.status = 'success';
     } else if (action.type === 'set_checked') {
       const input = el as HTMLInputElement;
-      const nativeInputCheckedSetter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "checked")?.set;
-      if (nativeInputCheckedSetter) {
-        nativeInputCheckedSetter.call(input, action.arguments.checked);
-      } else {
-        input.checked = action.arguments.checked;
+      const targetChecked = Boolean(action.arguments.checked);
+      
+      if (input.checked !== targetChecked) {
+        // The most robust way to toggle controlled radios/checkboxes in React is to click them
+        input.click();
+        
+        // If clicking wasn't enough (some custom elements), fallback to native setter
+        if (input.checked !== targetChecked) {
+          const nativeInputCheckedSetter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "checked")?.set;
+          if (nativeInputCheckedSetter) {
+            nativeInputCheckedSetter.call(input, targetChecked);
+          } else {
+            input.checked = targetChecked;
+          }
+          input.dispatchEvent(new Event('input', { bubbles: true }));
+          input.dispatchEvent(new Event('change', { bubbles: true }));
+        }
       }
-      input.dispatchEvent(new Event('input', { bubbles: true }));
-      input.dispatchEvent(new Event('change', { bubbles: true }));
-      // For some frameworks, clicking is the most robust way if changing state is not enough:
-      if (input.type === 'radio' || input.type === 'checkbox') {
-         // To avoid toggling checkbox if we only want to set it, we just dispatched events.
-      }
+      
       result.status = 'success';
     } else if (action.type === 'submit_form') {
       if (el.tagName === 'FORM') {

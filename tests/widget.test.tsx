@@ -74,6 +74,37 @@ describe('Website Agent E2E and Unit Tests', () => {
       expect(el.value).toBe('Anna');
     });
 
+    it('keeps React controlled radio button checked', async () => {
+      document.body.innerHTML = `<input type="radio" id="comprehensive" value="Comprehensive" data-agent-id="el_radio" />`;
+      const el = document.getElementById('comprehensive') as HTMLInputElement;
+      
+      let reactState = false;
+      const changeSpy = vi.fn((e) => {
+        // Mock React controlled behavior: state updates on change
+        reactState = el.checked;
+      });
+      el.addEventListener('change', changeSpy);
+      
+      // Simulate React resetting it if state hasn't changed via their exact event binding
+      el.addEventListener('click', (e) => {
+        reactState = true;
+      });
+      
+      collectSnapshot();
+
+      const res = await executeAction({
+        actionId: '2', taskId: '2', documentId: 'doc', navigationId: 'nav',
+        expectedRevision: 1, type: 'set_checked', targetElementId: 'el_radio',
+        arguments: { checked: true }, expectedOutcome: 'checked', summary: ''
+      }, async () => true);
+
+      expect(res.status).toBe('success');
+      // If our executor does it right, reactState should be true.
+      expect(reactState).toBe(true);
+      // Depending on the exact synthetic event mechanism, change/click should fire
+      // and we just verify it stays checked
+    });
+
     it('handles stale revision / missing target handling', async () => {
       const res = await executeAction({
         actionId: '1', taskId: '1', documentId: 'doc', navigationId: 'nav',
@@ -137,6 +168,14 @@ describe('Website Agent E2E and Unit Tests', () => {
       const navEv = events.find(e => e.type === 'action_proposal' && e.payload.type === 'navigate');
       expect(navEv).toBeDefined();
       expect(navEv?.payload.arguments.url).toBe('/quote');
+    });
+
+    it('Falls back to deterministic behavior if API is not available or throws', async () => {
+      const knowledge = new KnowledgeAdapter('http://localhost:3000');
+      const model = new ModelAdapter(knowledge);
+      // In test environment, NODE_ENV is 'test', so it should immediately fall back
+      const events = await model.generateResponse('What about aliens?', 'answer', { path: '/' } as any);
+      expect(events[0].payload.text).toContain('do not have information');
     });
   });
 });

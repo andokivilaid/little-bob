@@ -2,10 +2,13 @@ import { NextResponse } from 'next/server';
 import { db } from '@/server/store';
 
 export async function GET() {
+  const isGemini = !!process.env.GEMINI_API_KEY && process.env.NODE_ENV !== 'test';
   return NextResponse.json({
     sources: db.getSources(),
     logs: db.getLogs(),
-    config: db.getConfig()
+    config: db.getConfig(),
+    modelProvider: isGemini ? 'gemini' : 'local-demo',
+    modelName: isGemini ? (process.env.GEMINI_MODEL || 'gemini-2.5-flash') : 'Deterministic Local Fallback'
   });
 }
 

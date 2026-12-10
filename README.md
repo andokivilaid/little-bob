@@ -30,3 +30,19 @@ Navigate to [http://localhost:3000](http://localhost:3000) to view the website.
 
 ## Notes
 The widget logic handles state injection, but is currently a simplified mock illustrating event dispatch for controlled react forms, redaction of sensitive info (\`data-agent-redact\`), and integration flow.
+
+## Configuration
+
+To enable the real Google Gemini intelligence, configure your environment:
+
+1. Copy `.env.example` to `.env.local`:
+```bash
+cp .env.example .env.local
+```
+2. Open `.env.local` and add your Google Gemini API key:
+```
+GEMINI_API_KEY=your_api_key_here
+GEMINI_MODEL=gemini-2.5-flash
+```
+
+When `GEMINI_API_KEY` is present, the app will use real Google Gemini output parsing with structured JSON instead of the local deterministic fallback.

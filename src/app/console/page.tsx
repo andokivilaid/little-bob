@@ -46,6 +46,19 @@ export default function Console() {
             {`<script defer src="/sdk/v1/widget.js" data-project-id="site_demo_nordic_travel"></script>`}
           </pre>
           <button className="mt-4 bg-gray-200 hover:bg-gray-300 px-4 py-2 rounded text-sm font-medium" onClick={() => navigator.clipboard.writeText(`<script defer src="/sdk/v1/widget.js" data-project-id="site_demo_nordic_travel"></script>`)}>Copy Snippet</button>
+          
+          {data && (
+            <div className="mt-6 pt-6 border-t">
+              <h3 className="text-sm font-semibold mb-2">Active Model</h3>
+              <p className="text-sm text-gray-800">
+                {data.modelProvider === 'gemini' ? (
+                  <strong>Google Gemini ({data.modelName})</strong>
+                ) : (
+                  <strong>{data.modelName}</strong>
+                )}
+              </p>
+            </div>
+          )}
         </div>
         
         <div className="bg-white p-6 border rounded-lg shadow-sm">

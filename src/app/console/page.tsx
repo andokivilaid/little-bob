@@ -36,7 +36,7 @@ export default function Console() {
   };
 
   return (
-    <div className="max-w-5xl mx-auto p-8 pb-28">
+    <div className="max-w-5xl mx-auto p-8 pb-36">
       <h1 className="text-3xl font-bold mb-8">Owner Console</h1>
       
       <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-8 mb-12">
@@ -136,9 +136,9 @@ export default function Console() {
           </div>
 
           <h2 className="text-2xl font-bold mb-4">Recent Action Logs</h2>
-          <div className="overflow-x-auto mb-8">
+          <div className="mb-8 max-h-72 overflow-y-auto rounded-lg border border-slate-200">
             <table className="w-full border-collapse">
-              <thead>
+              <thead className="sticky top-0 z-10">
                 <tr className="bg-gray-50 border-b text-left">
                   <th className="p-3 font-medium text-gray-600 text-sm">Timestamp</th>
                   <th className="p-3 font-medium text-gray-600 text-sm">Action ID</th>
@@ -146,7 +146,7 @@ export default function Console() {
                 </tr>
               </thead>
               <tbody>
-                {data.logs.map((l: any) => (
+                {data.logs.slice(-15).reverse().map((l: any) => (
                   <tr key={l.logId} className="border-b">
                     <td className="p-3 text-sm text-gray-500">{new Date(l.timestamp).toLocaleString()}</td>
                     <td className="p-3 text-sm font-mono text-xs">{l.action}</td>

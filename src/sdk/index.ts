@@ -20,7 +20,7 @@ if ((window as any).__WEBSITE_AGENT_MOUNTED__) {
 
     constructor() {
       const script = document.currentScript as HTMLScriptElement;
-      this.projectId = script?.getAttribute('data-project-id') || 'default_project';
+      this.projectId = script?.getAttribute('data-project-id') || document.querySelector('script[src*="widget.js"]')?.getAttribute('data-project-id') || 'site_demo_nordic_travel';
       
       const scriptSrc = script?.src;
       this.apiBase = script?.getAttribute('data-api-base') || (scriptSrc ? new URL(scriptSrc).origin : window.location.origin);
@@ -32,7 +32,9 @@ if ((window as any).__WEBSITE_AGENT_MOUNTED__) {
 
       this.ui = new WidgetUI(
         (msg) => this.handleSendMessage(msg),
-        (mode) => this.handleModeChange(mode)
+        (mode) => this.handleModeChange(mode),
+        this.projectId,
+        this.apiBase
       );
 
       this.ui.onAdminSave = async (cfg) => {

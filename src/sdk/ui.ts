@@ -51,7 +51,7 @@ export class WidgetUI {
   }
   public stopGeneration: (() => void) | null = null;
   
-  constructor(onSendMessage: (msg: string) => void, onModeChange: (mode: AssistantMode) => void) {
+  constructor(onSendMessage: (msg: string) => void, onModeChange: (mode: AssistantMode) => void, public projectId: string = 'site_demo_nordic_travel', public apiBase: string = '') {
     this.onSendMessage = onSendMessage;
     this.onModeChange = onModeChange;
     this.container = document.createElement('div');
@@ -413,9 +413,7 @@ export class WidgetUI {
     });
 
     btnCopy?.addEventListener('click', () => {
-       const apiBase = window.location.origin.includes('localhost') ? 'http://localhost:3000' : 'https://try-website-agent.vercel.app';
-       const projectId = 'demo-project';
-       const snippet = `<script defer src="${apiBase}/sdk/v1/widget.js" data-project-id="${projectId}"></script>`;
+       const snippet = `<script defer src="${this.apiBase}/sdk/v1/widget.js" data-project-id="${this.projectId}"></script>`;
        navigator.clipboard.writeText(snippet);
        const oldText = btnCopy.innerText;
        btnCopy.innerText = '✓ Copied!';

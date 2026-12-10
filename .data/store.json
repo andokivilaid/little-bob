@@ -163,6 +163,17 @@
         "skipped": 0,
         "failed": 0
       }
+    },
+    {
+      "jobId": "job_7fd49920-1423-4984-ba0a-c3a1a9d0d8ef",
+      "status": "ready",
+      "counts": {
+        "discovered": 3,
+        "fetched": 3,
+        "indexed": 3,
+        "skipped": 0,
+        "failed": 0
+      }
     }
   ],
   "logs": [
@@ -594,13 +605,12 @@
     }
   ],
   "config": {
-    "requireConfirmation": false,
-    "allowAssistMode": true,
-    "animatedCursor": false,
-    "pauseOnClose": false,
-    "brandColor": "#2563eb",
-    "welcomeMessage": "How can I help you today?",
     "widgetTitle": "Assistant",
+    "welcomeMessage": "How can I help you today?",
+    "brandColor": "#2563eb",
+    "animatedCursor": true,
+    "requireConfirmation": true,
+    "pauseOnClose": true,
     "excludeSelectors": "",
     "redactSelectors": ""
   }

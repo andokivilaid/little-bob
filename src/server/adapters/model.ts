@@ -108,18 +108,47 @@ ${sourcesText || 'None'}
 
     if (response.text) {
       const parsed = JSON.parse(response.text);
-      return parsed.map((item: any) => ({
-        id: crypto.randomUUID(),
-        type: item.type,
-        payload: {
+      return parsed.map((item: any) => {
+        let payload = {
            ...item.payload,
            documentId: snapshot.documentId,
            navigationId: snapshot.navigationId,
            expectedRevision: snapshot.revision,
-           actionId: item.payload.actionId || crypto.randomUUID(),
-           taskId: item.payload.taskId || crypto.randomUUID(),
+           actionId: item.payload?.actionId || crypto.randomUUID(),
+           taskId: item.payload?.taskId || crypto.randomUUID(),
+        };
+
+        if (item.type === 'action_proposal') {
+          payload.arguments = payload.arguments || {};
+          
+          if (payload.url !== undefined) {
+            payload.arguments.url = payload.url;
+          }
+          if (payload.value !== undefined) {
+            payload.arguments.value = payload.value;
+          }
+          if (payload.checked !== undefined) {
+            payload.arguments.checked = payload.checked;
+          }
+
+          if (payload.type === 'submit_form') {
+            payload.requiresConfirmation = true;
+            if (!payload.summary) {
+              payload.summary = "Submit the Travel Insurance Quote Application";
+            }
+          }
+
+          if (payload.elementId && !payload.targetElementId) {
+            payload.targetElementId = payload.elementId;
+          }
         }
-      }));
+
+        return {
+          id: crypto.randomUUID(),
+          type: item.type,
+          payload: payload
+        };
+      });
     }
     
     return [];

@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Embed Demo - Pure Static HTML</title>
+    <script defer src="/sdk/v1/widget.js" data-project-id="site_demo_nordic_travel"></script>
+    <style>
+        body { font-family: sans-serif; padding: 2rem; max-width: 800px; margin: auto; }
+        h1 { color: #333; }
+        .form-group { margin-bottom: 1rem; }
+        label { display: block; margin-bottom: 0.5rem; font-weight: bold; }
+        input, select { padding: 0.5rem; width: 100%; max-width: 400px; }
+        button.submit-btn { padding: 0.75rem 1.5rem; background: #10b981; color: white; border: none; cursor: pointer; border-radius: 4px; }
+        .private-notes { padding: 1rem; background: #fee2e2; border: 1px solid #ef4444; margin-bottom: 1rem; }
+    </style>
+</head>
+<body>
+    <h1>Travel Booking Demo</h1>
+    <p>This is a pure static HTML page (no React, no Next.js). The agent is embedded via a single script tag.</p>
+    
+    <div class="private-notes">
+        <strong>Private Admin Notes:</strong> Do not share these notes with customers.
+        <input type="text" value="Secret code: 12345" />
+    </div>
+
+    <form id="booking-form" action="javascript:alert('Form Submitted!')">
+        <div class="form-group">
+            <label for="fullName">Full Name</label>
+            <input type="text" id="fullName" name="fullName" placeholder="John Doe" required />
+        </div>
+        <div class="form-group">
+            <label for="personalId">Personal ID / SSN</label>
+            <input type="text" id="personalId" name="personalId" placeholder="SSN-XXX-XX" />
+        </div>
+        <div class="form-group">
+            <label for="destination">Destination</label>
+            <select id="destination" name="destination" required>
+                <option value="">Select a destination...</option>
+                <option value="japan">Japan</option>
+                <option value="iceland">Iceland</option>
+                <option value="new_zealand">New Zealand</option>
+            </select>
+        </div>
+        <div class="form-group">
+            <label>
+                <input type="checkbox" name="comprehensive" value="yes" /> Include Comprehensive Insurance
+            </label>
+        </div>
+        <button type="submit" class="submit-btn">Complete Booking</button>
+    </form>
+</body>
+</html>

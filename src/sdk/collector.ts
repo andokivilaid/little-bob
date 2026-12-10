@@ -5,6 +5,11 @@ let currentNavigationId = crypto.randomUUID();
 let revision = 0;
 const elementRegistry = new Map<string, Element>();
 let nextElementId = 1;
+let currentConfig: any = {};
+
+export function setConfig(cfg: any) {
+  currentConfig = cfg;
+}
 
 export function resetNavigation() {
   currentNavigationId = crypto.randomUUID();
@@ -46,6 +51,13 @@ export function collectSnapshot(): PageSnapshot {
 
   for (const el of rawElements) {
     if (el.closest('[data-agent-ignore]')) continue;
+    if (currentConfig.excludeSelectors) {
+       try {
+         if (el.closest(currentConfig.excludeSelectors)) continue;
+       } catch (e) {
+         // Invalid selector
+       }
+    }
     
     let elId = el.getAttribute('data-agent-id');
     if (!elId) {
@@ -67,6 +79,15 @@ export function collectSnapshot(): PageSnapshot {
     let isRedacted = false;
     if (el.hasAttribute('data-agent-redact') || (el as HTMLInputElement).type === 'password' || (el as HTMLInputElement).type === 'hidden') {
       isRedacted = true;
+    }
+    if (!isRedacted && currentConfig.redactSelectors) {
+       try {
+         if (el.matches(currentConfig.redactSelectors)) {
+           isRedacted = true;
+         }
+       } catch (e) {
+         // Invalid selector
+       }
     }
     
     let valueExposure: 'included' | 'omitted' | 'redacted' = 'included';

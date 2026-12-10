@@ -1,6 +1,7 @@
 import { WidgetUI } from './ui';
-import { collectSnapshot, resetNavigation } from './collector';
-import { executeAction } from './executor';
+import { collectSnapshot, resetNavigation, setConfig } from './collector';
+import { executeAction, setCursor } from './executor';
+import { AssistantCursor } from './cursor';
 import { AssistantMode } from '../shared/contracts';
 
 if ((window as any).__WEBSITE_AGENT_MOUNTED__) {
@@ -13,15 +14,53 @@ if ((window as any).__WEBSITE_AGENT_MOUNTED__) {
     private projectId: string | null;
     private sessionId: string | null = null;
     private debounceTimer: any = null;
+    private apiBase: string;
+    private cursor: AssistantCursor;
+    public config: any = {};
 
     constructor() {
-      this.projectId = document.currentScript?.getAttribute('data-project-id') || 'default_project';
+      const script = document.currentScript as HTMLScriptElement;
+      this.projectId = script?.getAttribute('data-project-id') || 'default_project';
+      
+      const scriptSrc = script?.src;
+      this.apiBase = script?.getAttribute('data-api-base') || (scriptSrc ? new URL(scriptSrc).origin : window.location.origin);
+      
       this.sessionId = sessionStorage.getItem('agent_session_id');
+
+      this.cursor = new AssistantCursor();
+      setCursor(this.cursor);
 
       this.ui = new WidgetUI(
         (msg) => this.handleSendMessage(msg),
         (mode) => this.handleModeChange(mode)
       );
+
+      this.ui.onAdminSave = async (cfg) => {
+        this.config = { ...this.config, ...cfg };
+        setConfig(this.config);
+        this.cursor.setEnabled(this.config.animatedCursor !== false);
+        try {
+          await fetch(`${this.apiBase}/api/v1/admin/overview`, {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(cfg)
+          });
+        } catch (e) {
+          console.error("Admin save failed", e);
+        }
+      };
+
+      this.ui.onCrawl = async () => {
+         try {
+           await fetch(`${this.apiBase}/api/v1/admin/crawl-jobs`, {
+             method: 'POST',
+             headers: { 'Content-Type': 'application/json' },
+             body: JSON.stringify({ url: window.location.href, projectId: this.projectId })
+           });
+         } catch (e) {
+           console.error("Crawl request failed", e);
+         }
+      };
 
       this.setupObservers();
       this.initSession();
@@ -58,7 +97,7 @@ if ((window as any).__WEBSITE_AGENT_MOUNTED__) {
 
     private async initSession() {
       try {
-        const res = await fetch('/api/v1/sessions', {
+        const res = await fetch(`${this.apiBase}/api/v1/sessions`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ projectId: this.projectId, sessionId: this.sessionId })
@@ -66,6 +105,14 @@ if ((window as any).__WEBSITE_AGENT_MOUNTED__) {
         const data = await res.json();
         this.sessionId = data.sessionId;
         sessionStorage.setItem('agent_session_id', this.sessionId!);
+
+        if (data.config) {
+          this.config = data.config;
+          this.ui.applyConfig(data.config);
+          this.ui.populateAdmin();
+          setConfig(data.config);
+          this.cursor.setEnabled(data.config.animatedCursor !== false);
+        }
 
         // Restore UI state
         if (sessionStorage.getItem('agent_panel_open') === 'true') {
@@ -96,6 +143,9 @@ if ((window as any).__WEBSITE_AGENT_MOUNTED__) {
     public close() { 
       sessionStorage.setItem('agent_panel_open', 'false');
       this.ui.togglePanel(false); 
+      if (this.config.pauseOnClose !== false) {
+         this.cursor.hide();
+      }
     }
 
     public setMode(mode: AssistantMode) { this.ui.mode = mode; }
@@ -110,7 +160,7 @@ if ((window as any).__WEBSITE_AGENT_MOUNTED__) {
       sessionStorage.removeItem('agent_messages');
       sessionStorage.removeItem('agent_pending_task');
       this.sessionId = null;
-      this.ui.clearMessages(); // Assuming clearMessages is added to UI
+      this.ui.clearMessages(); 
       this.initSession();
       this.ui.appendMessage('System', 'Private session reset.', 'system');
     }
@@ -145,7 +195,7 @@ if ((window as any).__WEBSITE_AGENT_MOUNTED__) {
 
       try {
         const snapshot = collectSnapshot();
-        const res = await fetch('/api/v1/messages', {
+        const res = await fetch(`${this.apiBase}/api/v1/messages`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -175,13 +225,18 @@ if ((window as any).__WEBSITE_AGENT_MOUNTED__) {
           this.ui.appendMessage('Agent', citation, 'agent');
           this.persistMessage('Agent', citation, 'agent');
         } else if (ev.type === 'action_proposal') {
+          if (this.config.requireConfirmation !== false) {
+              ev.payload.requiresConfirmation = true;
+          } else {
+              ev.payload.requiresConfirmation = false;
+          }
           const result = await executeAction(ev.payload, async (a) => await this.ui.requestConfirmation(a));
           
           if (ev.payload.type === 'navigate') {
              sessionStorage.setItem('agent_pending_task', originalMessage);
           }
 
-          const res = await fetch('/api/v1/action-results', {
+          const res = await fetch(`${this.apiBase}/api/v1/action-results`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ sessionId: this.sessionId, result, originalMessage })
@@ -195,7 +250,6 @@ if ((window as any).__WEBSITE_AGENT_MOUNTED__) {
         }
       }
       
-      // If we finished processing and no navigation happened to preserve the pending task, clear it.
       if (!events.some(e => e.type === 'action_proposal' && e.payload.type === 'navigate')) {
           sessionStorage.removeItem('agent_pending_task');
       }

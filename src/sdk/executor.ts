@@ -1,5 +1,15 @@
 import { ActionProposal, ActionResult } from '../shared/contracts';
 import { getElementById, collectSnapshot } from './collector';
+import { AssistantCursor } from './cursor';
+
+let cursor: AssistantCursor | null = null;
+export function setCursor(c: AssistantCursor) {
+  cursor = c;
+}
+
+function delay(ms: number) {
+  return new Promise(res => setTimeout(res, ms));
+}
 
 export async function executeAction(action: ActionProposal, onConfirmRequest: (a: ActionProposal) => Promise<boolean>): Promise<ActionResult> {
   const result: ActionResult = {
@@ -13,6 +23,7 @@ export async function executeAction(action: ActionProposal, onConfirmRequest: (a
       const confirmed = await onConfirmRequest(action);
       if (!confirmed) {
         result.status = 'user_interrupted';
+        if (cursor) cursor.hide();
         return result;
       }
     }
@@ -36,28 +47,31 @@ export async function executeAction(action: ActionProposal, onConfirmRequest: (a
     const el = getElementById(action.targetElementId);
     if (!el) {
       result.status = 'stale_target';
+      if (cursor) cursor.hide();
       return result;
     }
 
+    let actionLabel: string = action.type;
+    if (action.type === 'fill') actionLabel = `Filling ${action.arguments.value}`;
+    if (action.type === 'click') actionLabel = 'Clicking';
+    if (action.type === 'select') actionLabel = 'Selecting';
+    if (action.type === 'set_checked') actionLabel = action.arguments.checked ? 'Checking' : 'Unchecking';
+
+    if (cursor) {
+      cursor.moveToElement(el as HTMLElement, actionLabel);
+      // Natural pacing: wait ~650ms for the cursor glide + ~250ms highlight beat
+      if (cursor['active'] && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        await delay(900);
+      } else {
+        await delay(100);
+      }
+    }
+
     if (action.type === 'scroll_to' || action.type === 'highlight') {
-      el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      
-      const rect = el.getBoundingClientRect();
-      const overlay = document.createElement('div');
-      overlay.style.position = 'fixed';
-      overlay.style.top = `${rect.top}px`;
-      overlay.style.left = `${rect.left}px`;
-      overlay.style.width = `${rect.width}px`;
-      overlay.style.height = `${rect.height}px`;
-      overlay.style.border = '2px solid #3b82f6';
-      overlay.style.backgroundColor = 'rgba(59, 130, 246, 0.2)';
-      overlay.style.pointerEvents = 'none';
-      overlay.style.zIndex = '999998';
-      document.body.appendChild(overlay);
-      setTimeout(() => overlay.remove(), 2000);
-      
+      // Handled by moveToElement mostly, but we can keep success.
       result.status = 'success';
     } else if (action.type === 'click') {
+      if (cursor) cursor.clickRipple();
       (el as HTMLElement).click();
       result.status = 'success';
     } else if (action.type === 'fill') {
@@ -87,14 +101,12 @@ export async function executeAction(action: ActionProposal, onConfirmRequest: (a
       select.dispatchEvent(new Event('change', { bubbles: true }));
       result.status = 'success';
     } else if (action.type === 'set_checked') {
+      if (cursor) cursor.clickRipple();
       const input = el as HTMLInputElement;
       const targetChecked = Boolean(action.arguments.checked);
       
       if (input.checked !== targetChecked) {
-        // The most robust way to toggle controlled radios/checkboxes in React is to click them
         input.click();
-        
-        // If clicking wasn't enough (some custom elements), fallback to native setter
         if (input.checked !== targetChecked) {
           const nativeInputCheckedSetter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "checked")?.set;
           if (nativeInputCheckedSetter) {
@@ -109,6 +121,7 @@ export async function executeAction(action: ActionProposal, onConfirmRequest: (a
       
       result.status = 'success';
     } else if (action.type === 'submit_form') {
+      if (cursor) cursor.clickRipple();
       if (el.tagName === 'FORM') {
         (el as HTMLFormElement).requestSubmit();
       } else {
@@ -122,8 +135,10 @@ export async function executeAction(action: ActionProposal, onConfirmRequest: (a
   } catch (err: any) {
     result.status = 'blocked';
     result.error = err.message;
+    if (cursor) cursor.hide();
   }
   
   result.snapshot = collectSnapshot();
   return result;
 }
+

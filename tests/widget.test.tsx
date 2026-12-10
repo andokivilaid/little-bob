@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { collectSnapshot, resetNavigation } from '../src/sdk/collector';
+import { collectSnapshot, resetNavigation, setConfig } from '../src/sdk/collector';
+import { AssistantCursor } from '../src/sdk/cursor';
 import { executeAction } from '../src/sdk/executor';
 import { sessionStore } from '../src/server/store';
 import { KnowledgeAdapter } from '../src/server/adapters/knowledge';
@@ -52,6 +53,67 @@ describe('Website Agent E2E and Unit Tests', () => {
       expect(snapshot.url).toContain('q=search');
     });
   });
+
+  
+
+  describe('AssistantCursor and Dynamic Redaction', () => {
+    it('applies dynamic excludeSelectors and redactSelectors', () => {
+      
+      document.body.innerHTML = `
+        <div class="private-notes">
+          <input id="note" value="secret" />
+        </div>
+        <input id="personalId" name="personalId" value="123" />
+        <input id="publicName" value="John" />
+      `;
+
+      setConfig({
+        excludeSelectors: '.private-notes',
+        redactSelectors: 'input[name="personalId"]'
+      });
+
+      const snapshot = collectSnapshot();
+      
+      // note should be excluded
+      expect(snapshot.elements.find((e: any) => e.elementId === document.getElementById('note')?.getAttribute('data-agent-id'))).toBeUndefined();
+      
+      // personalId should be redacted
+      const pid = snapshot.elements.find((e: any) => e.elementId === document.getElementById('personalId')?.getAttribute('data-agent-id'));
+      expect(pid?.valueExposure).toBe('redacted');
+      expect(pid?.value).toBeUndefined();
+      
+      // publicName should be visible
+      const pname = snapshot.elements.find((e: any) => e.elementId === document.getElementById('publicName')?.getAttribute('data-agent-id'));
+      expect(pname?.valueExposure).toBe('included');
+      expect(pname?.value).toBe('John');
+    });
+
+    it('AssistantCursor lifecycle creates overlay and cleans up', () => {
+      
+      window.matchMedia = vi.fn().mockImplementation(query => ({ matches: false }));
+      const cursor = new AssistantCursor();
+      cursor.setEnabled(true);
+      
+      // it should be in DOM
+      expect(document.getElementById('agent-cursor')).not.toBeNull();
+      expect(document.getElementById('agent-cursor')?.style.pointerEvents).toBe('none');
+      
+      document.body.innerHTML += `<button id="btn">Click me</button>`;
+      const btn = document.getElementById('btn') as HTMLElement;
+      btn.scrollIntoView = vi.fn();
+      btn.getBoundingClientRect = () => ({left: 0, top: 0, width: 100, height: 100} as any);
+      
+      vi.useFakeTimers();
+cursor.moveToElement(btn, 'Clicking');
+      expect(cursor['element'].style.display).not.toBe('none');
+      
+      // fast forward timer
+      vi.runAllTimers();
+vi.useRealTimers();
+      expect(cursor['element'].style.display).toBe('none');
+    });
+  });
+
 
   describe('Executor', () => {
     it('dispatches events for React controlled input filling', async () => {

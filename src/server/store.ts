@@ -14,15 +14,39 @@ interface StoreData {
   config: {
     requireConfirmation: boolean;
     allowAssistMode: boolean;
+    animatedCursor: boolean;
+    pauseOnClose: boolean;
+    brandColor: string;
+    welcomeMessage: string;
+    widgetTitle: string;
+    excludeSelectors: string;
+    redactSelectors: string;
   };
 }
 
 const storePath = path.join(dataDir, 'store.json');
-let store: StoreData = { sources: [], jobs: [], logs: [], config: { requireConfirmation: true, allowAssistMode: true } };
+let store: StoreData = {
+  sources: [], jobs: [], logs: [], config: {
+    requireConfirmation: true, allowAssistMode: true,
+    animatedCursor: true, pauseOnClose: true,
+    brandColor: '#0070f3', welcomeMessage: 'How can I help you today?',
+    widgetTitle: 'Assistant', excludeSelectors: '', redactSelectors: ''
+  }
+};
 
 if (fs.existsSync(storePath)) {
   try {
-    store = JSON.parse(fs.readFileSync(storePath, 'utf-8'));
+    const loaded = JSON.parse(fs.readFileSync(storePath, 'utf-8'));
+    store = {
+      ...loaded,
+      config: {
+        requireConfirmation: true, allowAssistMode: true,
+        animatedCursor: true, pauseOnClose: true,
+        brandColor: '#0070f3', welcomeMessage: 'How can I help you today?',
+        widgetTitle: 'Assistant', excludeSelectors: '', redactSelectors: '',
+        ...loaded.config
+      }
+    };
   } catch (err) {}
 }
 
@@ -77,3 +101,4 @@ export const sessionStore = {
     Object.assign(s, state);
   }
 };
+

@@ -9,10 +9,186 @@
       "effectiveDate": "2026-01-01",
       "fetchedAt": "2026-12-10T02:05:50.775Z",
       "hash": "40df88aa9c87c3628327785ec90e987e8e621200635322e67fecd6447c0351a1"
+    },
+    {
+      "sourceId": "fafbc654-0afd-4b81-87df-20246aee0745",
+      "url": "http://localhost:3000/",
+      "title": "Home",
+      "content": "General Nordic Travel Insurance Info.",
+      "edition": "2026.2",
+      "effectiveDate": "2026-01-01",
+      "fetchedAt": "2026-12-10T02:12:59.280Z",
+      "hash": "cf9a0dc9ab72425a740eb19b19da3367b8097dcb607938715e4e1f6c21dcdc01"
+    },
+    {
+      "sourceId": "bb723980-0d31-4d13-a5e5-e2c2d9be77a2",
+      "url": "http://localhost:3000/faq",
+      "title": "faq",
+      "content": "FAQ\nQ: Do you cover space tourism?\nA: No.",
+      "edition": "2026.2",
+      "effectiveDate": "2026-01-01",
+      "fetchedAt": "2026-12-10T02:12:59.281Z",
+      "hash": "283adf4fda1bba8ab71eac5d397f3fc269b11a2121dd73c970da5ceb823bc9a5"
     }
   ],
-  "jobs": [],
-  "logs": [],
+  "jobs": [
+    {
+      "jobId": "job_3d831a41-19b5-4eb2-9cc4-f80019db7fd9",
+      "status": "ready",
+      "counts": {
+        "discovered": 3,
+        "fetched": 3,
+        "indexed": 3,
+        "skipped": 0,
+        "failed": 0
+      }
+    },
+    {
+      "jobId": "job_5b427b63-5780-467f-8251-3e6175c90631",
+      "status": "ready",
+      "counts": {
+        "discovered": 3,
+        "fetched": 3,
+        "indexed": 3,
+        "skipped": 0,
+        "failed": 0
+      }
+    }
+  ],
+  "logs": [
+    {
+      "logId": "f1ec2ba8-0932-4fba-b757-7d179b2e15a1",
+      "timestamp": "2026-12-10T02:12:36.438Z",
+      "action": "99fd918e-b18c-4ad9-9e91-7615741ab4bb",
+      "summary": "Action success"
+    },
+    {
+      "logId": "36cc5f7d-1ef8-4689-a324-97b657625032",
+      "timestamp": "2026-12-10T02:12:36.700Z",
+      "action": "a8c56e75-9480-4c3b-9c17-dafbea3a6279",
+      "summary": "Action success"
+    },
+    {
+      "logId": "db78b0ea-e537-4ff4-b1a1-d5a1ffdfa508",
+      "timestamp": "2026-12-10T02:14:48.521Z",
+      "action": "14e26c05-0ddc-44f1-b458-7b30d10bd63e",
+      "summary": "Action success"
+    },
+    {
+      "logId": "8ba08f0f-770a-4acb-aa71-0347e09e3a00",
+      "timestamp": "2026-12-10T02:14:48.690Z",
+      "action": "2975d007-8602-47af-b59e-44e043182120",
+      "summary": "Action success"
+    },
+    {
+      "logId": "c048a8fd-a693-4d88-a164-f894b5256108",
+      "timestamp": "2026-12-10T02:14:48.695Z",
+      "action": "b8386cbb-aaa7-42ab-86ca-095a10fd59a9",
+      "summary": "Action success"
+    },
+    {
+      "logId": "0376df9f-deb1-4b81-8cfe-2bcd43f6103e",
+      "timestamp": "2026-12-10T02:14:48.699Z",
+      "action": "b4d01e20-c495-4609-8d8b-ddc13fed26e2",
+      "summary": "Action success"
+    },
+    {
+      "logId": "7eed01e5-1268-4299-a932-85a9d0bc0733",
+      "timestamp": "2026-12-10T02:14:48.704Z",
+      "action": "c10afb31-b978-431a-b05e-655ca709f724",
+      "summary": "Action success"
+    },
+    {
+      "logId": "ac3c390c-7725-457f-95f8-7933acb88c24",
+      "timestamp": "2026-12-10T02:14:48.709Z",
+      "action": "5da9d5f9-c765-43e6-a102-d986cdd05e1a",
+      "summary": "Action success"
+    },
+    {
+      "logId": "b03ebe26-1f8f-4676-acad-a410281b3e23",
+      "timestamp": "2026-12-10T02:14:59.356Z",
+      "action": "18685444-dd1a-41fe-a458-858ad0385262",
+      "summary": "Action success"
+    },
+    {
+      "logId": "b4917fbc-390f-4180-8e3f-9328d846e185",
+      "timestamp": "2026-12-10T02:16:03.090Z",
+      "action": "f7490be4-5206-48ad-9f30-6d96c10907e4",
+      "summary": "Action success"
+    },
+    {
+      "logId": "da910519-1d47-466a-b724-ec48b4936656",
+      "timestamp": "2026-12-10T02:16:03.289Z",
+      "action": "e14f4034-deb8-4c60-9cb6-fee8d8da7cfa",
+      "summary": "Action success"
+    },
+    {
+      "logId": "d4962d22-7d91-4c79-97ee-16489e211b6e",
+      "timestamp": "2026-12-10T02:16:03.296Z",
+      "action": "c8491c08-a197-443a-970f-a70a61be88c0",
+      "summary": "Action success"
+    },
+    {
+      "logId": "38a38fba-3aac-4328-b954-6bd73324818d",
+      "timestamp": "2026-12-10T02:16:03.301Z",
+      "action": "6c3a3451-96f9-47c6-8666-c99506fa80da",
+      "summary": "Action success"
+    },
+    {
+      "logId": "276c6f3c-e97a-4268-b860-1647064ed3d2",
+      "timestamp": "2026-12-10T02:16:03.312Z",
+      "action": "77f2855f-a86c-43e8-9066-dc143cb03d83",
+      "summary": "Action success"
+    },
+    {
+      "logId": "abea636f-4344-4d73-a3ae-601eabbdb80b",
+      "timestamp": "2026-12-10T02:16:03.317Z",
+      "action": "d39cb6e8-dfe3-44d0-847c-ffab34a0da91",
+      "summary": "Action success"
+    },
+    {
+      "logId": "3f72ba45-0bb5-4ebe-83d9-82850859ee59",
+      "timestamp": "2026-12-10T02:16:06.509Z",
+      "action": "ee44e45c-2e65-4737-9b01-bacf28e57ce1",
+      "summary": "Action success"
+    },
+    {
+      "logId": "f1127b46-9c64-43f9-8ec8-8634bb82ea2c",
+      "timestamp": "2026-12-10T02:16:19.093Z",
+      "action": "748a999d-a8bd-4e35-88a4-87c8706e1026",
+      "summary": "Action success"
+    },
+    {
+      "logId": "adb5cd98-5b7a-4158-9128-4bf493a216a5",
+      "timestamp": "2026-12-10T02:16:19.294Z",
+      "action": "08bc023a-c80b-4281-89a3-63860617a046",
+      "summary": "Action success"
+    },
+    {
+      "logId": "3c8dba45-9546-4612-a8fc-9dec86a53eec",
+      "timestamp": "2026-12-10T02:16:19.299Z",
+      "action": "9ceecb29-5fdd-41a3-9755-8da50527a9b9",
+      "summary": "Action success"
+    },
+    {
+      "logId": "83b3c593-4b72-425a-bf97-926eeae2709d",
+      "timestamp": "2026-12-10T02:16:19.305Z",
+      "action": "18ba4c90-a332-4fa7-84d8-7da1d9e45c2a",
+      "summary": "Action success"
+    },
+    {
+      "logId": "9817b6ab-370d-42cf-a7f6-a7cf13e0bf04",
+      "timestamp": "2026-12-10T02:16:19.310Z",
+      "action": "7e4b1a3f-f7ac-4cba-8c38-9bb936e16969",
+      "summary": "Action success"
+    },
+    {
+      "logId": "46f7fc7c-0624-411c-9ef5-3714e382f97a",
+      "timestamp": "2026-12-10T02:16:19.315Z",
+      "action": "e1fe06fe-9edf-4271-80c6-b4ba12c77a58",
+      "summary": "Action success"
+    }
+  ],
   "config": {
     "requireConfirmation": true,
     "allowAssistMode": true

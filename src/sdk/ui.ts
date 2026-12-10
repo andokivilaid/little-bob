@@ -122,7 +122,7 @@ export class WidgetUI {
       if (text) {
         this.appendMessage('You', text, 'user');
         input.value = '';
-        this.onSendMessage(text);
+        this.onSendMessage(text); // Let SDK persist it
       }
     };
 
@@ -130,6 +130,11 @@ export class WidgetUI {
     this.shadowRoot.getElementById('chat-input')?.addEventListener('keypress', (e) => {
       if (e.key === 'Enter') send();
     });
+  }
+
+  public clearMessages() {
+    const list = this.shadowRoot.getElementById('messages');
+    if (list) list.innerHTML = `<div class="msg agent">Hello! I'm your Website Agent. I can answer questions about this site, guide you, or assist you by acting on your behalf. How can I help?</div>`;
   }
 
   public togglePanel(force?: boolean) {
@@ -147,7 +152,7 @@ export class WidgetUI {
     
     const div = document.createElement('div');
     div.className = `msg ${type}`;
-    div.innerHTML = text; // Be cautious in prod with XSS, we trust the markdown render here
+    div.innerHTML = text; 
     list.appendChild(div);
     list.scrollTop = list.scrollHeight;
   }

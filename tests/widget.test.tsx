@@ -119,5 +119,24 @@ describe('Website Agent E2E and Unit Tests', () => {
       const events2 = await model.generateResponse('What about aliens?', 'answer', { path: '/' } as any);
       expect(events2[0].payload.text).toContain('do not have information');
     });
+    
+    it('Handles combined prompt: explains exclusions, cites source, and proposes navigation', async () => {
+      const knowledge = new KnowledgeAdapter('http://localhost:3000');
+      await knowledge.crawlAndIndex('http://localhost:3000/conditions');
+      const model = new ModelAdapter(knowledge);
+      
+      const events = await model.generateResponse('Find the travel insurance conditions, explain the exclusions, then help me complete the application', 'assist', { path: '/' } as any);
+      
+      const messageEv = events.find(e => e.type === 'message' && e.payload.text.toLowerCase().includes('space tourism'));
+      expect(messageEv).toBeDefined();
+      
+      const citeEv = events.find(e => e.type === 'citation');
+      expect(citeEv).toBeDefined();
+      expect(citeEv?.payload.url).toBe('/conditions#exclusions');
+      
+      const navEv = events.find(e => e.type === 'action_proposal' && e.payload.type === 'navigate');
+      expect(navEv).toBeDefined();
+      expect(navEv?.payload.arguments.url).toBe('/quote');
+    });
   });
 });

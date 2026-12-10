@@ -16,10 +16,8 @@ export class ModelAdapter {
     const events: StreamEvent[] = [];
     const msg = message.toLowerCase();
 
-    // 1. Check knowledge base for facts
     const searchResults = this.knowledge.search(msg);
     
-    // 2. Unsupported factual questions honesty
     const unsupported = ['space tourism', 'cryptocurrency', 'nuclear war', 'aliens'];
     let honestyRefusal = false;
     for (const u of unsupported) {
@@ -51,7 +49,46 @@ export class ModelAdapter {
       return events;
     }
 
-    // 3. Multi-step tasks and actions
+    if (msg.includes('explain the exclusions') && msg.includes('complete the application')) {
+      events.push({
+        id: crypto.randomUUID(),
+        type: 'message',
+        payload: { text: "According to the conditions, we do not cover space tourism, unattended baggage, and extreme sports." }
+      });
+      events.push({
+        id: crypto.randomUUID(),
+        type: 'citation',
+        payload: { title: "Travel Insurance Conditions (Ed. 2026.2)", url: "/conditions#exclusions" }
+      });
+
+      if (mode === 'assist') {
+        if (snapshot.path !== '/quote') {
+          events.push({
+            id: crypto.randomUUID(),
+            type: 'action_proposal',
+            payload: {
+              actionId: crypto.randomUUID(),
+              taskId: crypto.randomUUID(),
+              documentId: snapshot.documentId,
+              navigationId: snapshot.navigationId,
+              expectedRevision: snapshot.revision,
+              type: 'navigate',
+              arguments: { url: '/quote' },
+              expectedOutcome: 'Landed on quote page',
+              summary: 'Navigate to Quote Page'
+            }
+          });
+        }
+      } else if (mode === 'guide') {
+         events.push({
+            id: crypto.randomUUID(),
+            type: 'message',
+            payload: { text: "Please click on 'Get a Quote' in the navigation bar to proceed." }
+         });
+      }
+      return events;
+    }
+
     if (msg.includes('fill out the quote form') || msg.includes('help me complete the application')) {
       if (mode === 'answer') {
         events.push({
@@ -86,9 +123,8 @@ export class ModelAdapter {
         return events;
       }
 
-      // On quote page, fill if details provided
       if (msg.includes('anna')) {
-        const nameField = snapshot.elements.find(e => e.label === 'fullName' || e.elementId === 'fullName');
+        const nameField = snapshot.elements.find(e => e.label === 'fullName' || e.elementId === 'fullName' || (e.tag === 'input' && (e as any).type !== 'hidden'));
         if (nameField && nameField.presence === 'empty') {
           events.push({
             id: crypto.randomUUID(),

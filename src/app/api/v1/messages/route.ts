@@ -6,8 +6,8 @@ export async function POST(req: Request) {
   try {
     const { sessionId, message, mode, snapshot } = await req.json();
     
-    // Hardcoded origin for demo
-    const knowledge = new KnowledgeAdapter('http://localhost:3000');
+    const origin = new URL(req.url).origin || 'http://localhost:3000';
+    const knowledge = new KnowledgeAdapter(origin);
     const model = new ModelAdapter(knowledge);
     
     const events = await model.generateResponse(message, mode, snapshot);

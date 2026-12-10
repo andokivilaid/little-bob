@@ -5,52 +5,43 @@ export default function Home() {
     const wa = (window as any).WebsiteAgent;
     if (wa) {
       wa.open();
-      const input = wa.ui.shadowRoot.getElementById('chat-input');
-      const btn = wa.ui.shadowRoot.getElementById('send-btn');
-      if (input && btn) {
-        input.value = text;
-        btn.click();
-      }
+      wa.sendMessage(text);
     }
   };
 
   return (
-    <div className="max-w-4xl mx-auto p-8">
-      <h1 className="text-4xl font-bold mb-4 text-blue-900">Nordic Travel Insurance</h1>
-      <p className="text-lg mb-8 text-gray-700">Explore our comprehensive travel coverage.</p>
+    <div className="max-w-4xl mx-auto p-8 mt-8">
+      <h1 className="text-4xl font-extrabold mb-4 text-blue-900 tracking-tight">Nordic Travel Insurance</h1>
+      <p className="text-xl mb-12 text-gray-700">Explore our comprehensive travel coverage, get a quote, and manage your policy with the help of our intelligent assistant.</p>
       
       <div className="grid md:grid-cols-2 gap-6 mb-12">
         <div 
-          className="border p-6 rounded-lg shadow-sm hover:shadow-md cursor-pointer transition-shadow"
+          className="bg-white border border-blue-100 p-6 rounded-xl shadow-sm hover:shadow-md hover:border-blue-300 cursor-pointer transition-all"
           onClick={() => tryPrompt("Find the travel insurance conditions, explain the exclusions, then help me complete the application.")}
         >
-          <h3 className="font-semibold mb-2">Prompt 1</h3>
-          <p className="text-sm text-gray-600">"Find the travel insurance conditions, explain the exclusions, then help me complete the application."</p>
+          <div className="bg-blue-50 w-8 h-8 rounded-full flex items-center justify-center text-blue-600 font-bold mb-3">1</div>
+          <h3 className="font-semibold mb-2 text-gray-900">Complex inquiry & task</h3>
+          <p className="text-sm text-gray-600 italic">"Find the travel insurance conditions, explain the exclusions, then help me complete the application."</p>
         </div>
         
         <div 
-          className="border p-6 rounded-lg shadow-sm hover:shadow-md cursor-pointer transition-shadow"
+          className="bg-white border border-blue-100 p-6 rounded-xl shadow-sm hover:shadow-md hover:border-blue-300 cursor-pointer transition-all"
           onClick={() => tryPrompt("Fill out the quote form for Anna Tamm, anna@example.com, destination Japan, Comprehensive plan")}
         >
-          <h3 className="font-semibold mb-2">Prompt 2</h3>
-          <p className="text-sm text-gray-600">"Fill out the quote form for Anna Tamm, anna@example.com, destination Japan, Comprehensive plan"</p>
+          <div className="bg-blue-50 w-8 h-8 rounded-full flex items-center justify-center text-blue-600 font-bold mb-3">2</div>
+          <h3 className="font-semibold mb-2 text-gray-900">Direct automation</h3>
+          <p className="text-sm text-gray-600 italic">"Fill out the quote form for Anna Tamm, anna@example.com, destination Japan, Comprehensive plan"</p>
         </div>
 
         <div 
-          className="border p-6 rounded-lg shadow-sm hover:shadow-md cursor-pointer transition-shadow"
+          className="bg-white border border-blue-100 p-6 rounded-xl shadow-sm hover:shadow-md hover:border-blue-300 cursor-pointer transition-all"
           onClick={() => tryPrompt("What does it say about space tourism?")}
         >
-          <h3 className="font-semibold mb-2">Prompt 3</h3>
-          <p className="text-sm text-gray-600">"What does it say about space tourism?"</p>
+          <div className="bg-blue-50 w-8 h-8 rounded-full flex items-center justify-center text-blue-600 font-bold mb-3">3</div>
+          <h3 className="font-semibold mb-2 text-gray-900">Knowledge retrieval</h3>
+          <p className="text-sm text-gray-600 italic">"What does it say about space tourism?"</p>
         </div>
       </div>
-      
-      <nav className="flex gap-4 border-t pt-6">
-        <a href="/conditions" className="text-blue-600 hover:underline">Conditions</a>
-        <a href="/quote" className="text-blue-600 hover:underline">Get a Quote</a>
-        <a href="/faq" className="text-blue-600 hover:underline">FAQ</a>
-        <a href="/console" className="text-blue-600 hover:underline">Owner Console</a>
-      </nav>
     </div>
   );
 }

@@ -11,11 +11,13 @@ export async function POST(req: Request) {
     counts: { discovered: 3, fetched: 0, indexed: 0, skipped: 0, failed: 0 }
   });
 
+  const origin = new URL(req.url).origin || 'http://localhost:3000';
+
   setTimeout(async () => {
-    const knowledge = new KnowledgeAdapter('http://localhost:3000');
-    await knowledge.crawlAndIndex('http://localhost:3000/');
-    await knowledge.crawlAndIndex('http://localhost:3000/conditions');
-    await knowledge.crawlAndIndex('http://localhost:3000/faq');
+    const knowledge = new KnowledgeAdapter(origin);
+    await knowledge.crawlAndIndex(`${origin}/`);
+    await knowledge.crawlAndIndex(`${origin}/conditions`);
+    await knowledge.crawlAndIndex(`${origin}/faq`);
     
     db.updateJob(jobId, j => {
       j.status = 'ready';
@@ -25,11 +27,4 @@ export async function POST(req: Request) {
   }, 2000);
 
   return NextResponse.json({ jobId, status: 'crawling' });
-}
-
-export async function GET(req: Request) {
-  const url = new URL(req.url);
-  const id = url.pathname.split('/').pop();
-  const job = db.getJobs().find(j => j.jobId === id);
-  return NextResponse.json(job || { status: 'failed' });
 }

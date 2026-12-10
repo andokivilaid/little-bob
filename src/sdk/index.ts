@@ -198,34 +198,148 @@ if ((window as any).__WEBSITE_AGENT_MOUNTED__) {
       }
     }
 
+    
+    private abortController: AbortController | null = null;
+
     private async handleSendMessage(message: string, isResume = false) {
       if (!this.sessionId) await this.initSession();
       if (!isResume) sessionStorage.setItem('agent_pending_task', message);
 
       try {
-        const snapshot = collectSnapshot();
+        const snapshot = this.getSnapshot();
+        
+        this.abortController = new AbortController();
         const res = await fetch(`${this.apiBase}/api/v1/messages`, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: { 
+              'Content-Type': 'application/json',
+              'Accept': 'text/event-stream'
+          },
           body: JSON.stringify({
             sessionId: this.sessionId,
             message,
             mode: this.ui.mode,
             snapshot
-          })
+          }),
+          signal: this.abortController.signal
         });
         
-        const data = await res.json();
-        await this.processEvents(data.events, message);
-      } catch (err) {
-        this.ui.appendMessage('System', 'Failed to reach agent service.', 'system');
+        if (!res.ok) throw new Error("API response not ok");
+
+        // UI stream handler
+        const contentType = res.headers.get('Content-Type') || '';
+        if (contentType.includes('text/event-stream') && res.body) {
+             const reader = res.body.getReader();
+             const decoder = new TextDecoder();
+             let buffer = '';
+             let currentMessageId = '';
+             let currentText = '';
+             let lastCitations: any[] = [];
+             
+             this.ui.showThinking();
+             
+             try {
+                 while (true) {
+                     const { value, done } = await reader.read();
+                     if (done) break;
+                     
+                     buffer += decoder.decode(value, { stream: true });
+                     const lines = buffer.split('\n');
+                     buffer = lines.pop() || '';
+                     
+                     let eventType = '';
+                     let eventData = '';
+                     
+                     for (const line of lines) {
+                         if (line.startsWith('event: ')) {
+                             eventType = line.substring(7).trim();
+                         } else if (line.startsWith('data: ')) {
+                             eventData = line.substring(6).trim();
+                         } else if (line === '') {
+                             if (eventType && eventData) {
+                                 const payload = JSON.parse(eventData);
+                                 this.ui.hideThinking();
+                                 if (eventType === 'status') {
+                                     this.ui.updateStatus(payload.label);
+                                 } else if (eventType === 'text_delta') {
+                                     this.ui.clearStatus();
+                                     if (!currentMessageId) {
+                                         currentMessageId = crypto.randomUUID();
+                                         this.ui.startStreamingMessage(currentMessageId);
+                                     }
+                                     currentText += payload.delta;
+                                     this.ui.updateStreamingMessage(currentMessageId, currentText, lastCitations);
+                                 } else if (eventType === 'citation') {
+                                     lastCitations.push(payload);
+                                     if (currentMessageId) {
+                                         this.ui.updateStreamingMessage(currentMessageId, currentText, lastCitations);
+                                     }
+                                 } else if (eventType === 'action_proposal') {
+                                     this.ui.clearStatus();
+                                     await this.processAction(payload, message);
+                                 } else if (eventType === 'task_completion') {
+                                     sessionStorage.removeItem('agent_pending_task');
+                                     this.ui.endStreamingMessage(currentMessageId);
+                                     currentMessageId = '';
+                                 }
+                                 eventType = '';
+                                 eventData = '';
+                             }
+                         }
+                     }
+                 }
+             } catch (err: any) {
+                 if (err.name === 'AbortError') {
+                     this.ui.appendMessage('System', 'Stopped.', 'system');
+                 } else {
+                     throw err;
+                 }
+             } finally {
+                 this.abortController = null;
+                 this.ui.clearStatus();
+             }
+        } else {
+             // Fallback JSON handling
+             const data = await res.json();
+             await this.processEvents(data.events, message);
+        }
+      } catch (err: any) {
+        if (err.name !== 'AbortError') {
+            this.ui.appendMessage('System', 'Failed to reach agent service.', 'system');
+        }
       }
+    }
+
+    public stopGeneration() {
+        if (this.abortController) {
+            this.abortController.abort();
+            this.abortController = null;
+        }
+    }
+
+    private async processAction(payload: any, originalMessage: string) {
+       if (this.config.requireConfirmation !== false) {
+           payload.requiresConfirmation = true;
+       } else {
+           if (payload.type !== 'submit_form') {
+               payload.requiresConfirmation = false;
+           } else {
+               payload.requiresConfirmation = true;
+           }
+       }
+       
+       this.ui.showActionProgress(payload);
+       const result = await executeAction(payload, async (a) => await this.ui.requestConfirmation(a));
+       this.ui.updateActionProgress(payload.actionId, result.status);
+       
+       if (payload.type === 'navigate') {
+          sessionStorage.setItem('agent_pending_task', originalMessage);
+       }
     }
 
     private async processEvents(events: any[], originalMessage: string) {
       if (!events || !events.length) return;
       
-      // Process messages first
       const msgEvent = events.find(e => e.type === 'message');
       const citations = events.filter(e => e.type === 'citation');
       
@@ -234,14 +348,13 @@ if ((window as any).__WEBSITE_AGENT_MOUNTED__) {
          if (citations.length > 0) {
              const uniqueCitations = new Map();
              for (const c of citations) {
-                 // Remove trailing slash for deduplication
                  let url = c.payload.url.replace(/\/$/, '');
                  if (!uniqueCitations.has(url)) {
                      uniqueCitations.set(url, c.payload);
                  }
              }
-             const chips = Array.from(uniqueCitations.values()).map(c => `<a href="${c.url}" target="_blank" rel="noopener noreferrer" style="display:inline-block; margin-right:4px; margin-top:4px; padding:2px 8px; font-size:11px; background:rgba(37,99,235,0.1); color:#2563eb; border-radius:12px; text-decoration:none;">${c.title}</a>`).join('');
-             citationsHtml = `<div style="margin-top: 8px; padding-top: 8px; border-top: 1px solid rgba(0,0,0,0.05);">Sources: ${chips}</div>`;
+             const chips = Array.from(uniqueCitations.values()).map((c: any) => `<a href="${c.url}" target="_blank" rel="noopener noreferrer" style="display:inline-flex; align-items:center; gap:4px; margin-right:6px; margin-top:6px; padding:4px 10px; font-size:12px; background:#f1f5f9; color:#475569; border: 1px solid #e2e8f0; border-radius:16px; text-decoration:none;">📄 ${c.title}</a>`).join('');
+             citationsHtml = `<div style="margin-top: 12px; padding-top: 12px; border-top: 1px solid #f1f5f9;">${chips}</div>`;
          }
          
          const msgText = msgEvent ? msgEvent.payload.text : '';
@@ -252,26 +365,7 @@ if ((window as any).__WEBSITE_AGENT_MOUNTED__) {
 
       for (const ev of events) {
         if (ev.type === 'action_proposal') {
-          if (this.config.requireConfirmation !== false) {
-              ev.payload.requiresConfirmation = true;
-          } else {
-              ev.payload.requiresConfirmation = false;
-          }
-          const result = await executeAction(ev.payload, async (a) => await this.ui.requestConfirmation(a));
-          
-          if (ev.payload.type === 'navigate') {
-             sessionStorage.setItem('agent_pending_task', originalMessage);
-          }
-
-          const res = await fetch(`${this.apiBase}/api/v1/action-results`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ sessionId: this.sessionId, result, originalMessage })
-          });
-          const followUp = await res.json();
-          if (followUp.events) {
-            await this.processEvents(followUp.events, originalMessage);
-          }
+          await this.processAction(ev.payload, originalMessage);
         } else if (ev.type === 'task_completion') {
            sessionStorage.removeItem('agent_pending_task');
         }
@@ -283,5 +377,5 @@ if ((window as any).__WEBSITE_AGENT_MOUNTED__) {
     }
   }
 
-  (window as any).WebsiteAgent = new WebsiteAgentSDK();
+(window as any).WebsiteAgent = new WebsiteAgentSDK();
 }

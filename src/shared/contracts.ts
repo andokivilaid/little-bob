@@ -73,7 +73,7 @@ export type ActionResult = z.infer<typeof ActionResultSchema>;
 
 export const StreamEventSchema = z.object({
   id: z.string(),
-  type: z.enum(['message', 'action_proposal', 'action_status', 'citation', 'pause', 'failure', 'task_completion']),
+  type: z.enum(['message', 'action_proposal', 'action_status', 'citation', 'pause', 'failure', 'task_completion', 'status', 'text_delta']),
   payload: z.any(),
 });
 export type StreamEvent = z.infer<typeof StreamEventSchema>;

@@ -1,8 +1,7 @@
 import { ActionProposal, AssistantMode } from '../shared/contracts';
 
-function renderSafeMarkdown(text: string): string {
+export function renderSafeMarkdown(text: string): string {
   if (!text) return '';
-  // 1. Escape HTML
   let html = text
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
@@ -10,28 +9,17 @@ function renderSafeMarkdown(text: string): string {
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#039;');
     
-  // 2. Headings (### Heading or ## Heading)
-  html = html.replace(/^(#{2,3})\s+(.*)$/gm, '<strong style="display:block; margin-top:8px; font-size:1.1em;">$2</strong>');
-  
-  // 3. Bold (**bold**)
+  html = html.replace(/^(#{2,3})\s+(.*)$/gm, '<strong style="display:block; margin-top:8px; font-size:1.1em; color:#0f172a;">$2</strong>');
   html = html.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
-  
-  // 4. Code (`code`)
-  html = html.replace(/`([^`]+)`/g, '<code style="background:rgba(0,0,0,0.05); padding:2px 4px; border-radius:4px; font-family:monospace; font-size:0.9em;">$1</code>');
-  
-  // 5. Links ([label](url))
+  html = html.replace(/`([^`]+)`/g, '<code style="background:rgba(15,23,42,0.06); padding:2px 6px; border-radius:6px; font-family:monospace; font-size:0.85em; color:#334155;">$1</code>');
   html = html.replace(/\[([^\]]+)\]\(([^)]+)\)/g, (match, label, url) => {
     if (/^(https?:|\/)/i.test(url)) {
-      return `<a href="${url}" target="_blank" rel="noopener noreferrer" style="color:#2563eb; text-decoration:underline;">${label}</a>`;
+      return `<a href="${url}" target="_blank" rel="noopener noreferrer" style="color:#2563eb; text-decoration:none; font-weight:500;">${label}</a>`;
     }
     return match;
   });
-  
-  // 6. Bullet lists (* or -)
-  html = html.replace(/^(?:[*|-])\s+(.*)$/gm, '<ul><li style="margin-left:16px;">$1</li></ul>');
-  html = html.replace(/<\/ul>\n<ul>/g, '\n'); // Merge adjacent lists
-  
-  // 7. Line breaks
+  html = html.replace(/^(?:[*|-])\s+(.*)$/gm, '<ul><li style="margin-left:8px; margin-bottom:4px;">$1</li></ul>');
+  html = html.replace(/<\/ul>\n<ul>/g, ''); 
   html = html.replace(/\n/g, '<br>');
   
   return html;
@@ -46,6 +34,7 @@ export class WidgetUI {
   public onAdminSave: ((config: any) => Promise<boolean>) | null = null;
   public onCrawl: (() => void) | null = null;
   public latestConfig: any = {};
+  public stopGeneration: (() => void) | null = null;
   
   constructor(onSendMessage: (msg: string) => void, onModeChange: (mode: AssistantMode) => void) {
     this.onSendMessage = onSendMessage;
@@ -60,356 +49,282 @@ export class WidgetUI {
   private render() {
     this.shadowRoot.innerHTML = `
       <style>
-        * { box-sizing: border-box; font-family: sans-serif; }
+        * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
         #bubble {
-          position: fixed; bottom: 20px; right: 20px;
-          width: 60px; height: 60px; border-radius: 30px;
+          position: fixed; bottom: 24px; right: 24px;
+          width: 56px; height: 56px; border-radius: 28px;
           background: var(--brand-color, #2563eb); color: white;
           display: flex; align-items: center; justify-content: center;
-          cursor: pointer; box-shadow: 0 4px 6px rgba(0,0,0,0.1);
-          z-index: 999999;
-          transition: transform 0.2s;
+          cursor: pointer; box-shadow: 0 10px 25px rgba(37,99,235,0.3);
+          z-index: 999999; transition: transform 0.2s cubic-bezier(0.175, 0.885, 0.32, 1.275);
         }
-        #bubble:hover { transform: scale(1.05); }
+        #bubble:hover { transform: scale(1.08); }
         
         #panel {
-          display: none; position: fixed; bottom: 90px; right: 20px;
-          width: 380px; max-width: calc(100vw - 40px); height: 600px; max-height: calc(100vh - 120px);
-          background: white; border-radius: 12px;
-          box-shadow: 0 10px 25px rgba(0,0,0,0.2);
-          z-index: 999999; flex-direction: column;
-          border: 1px solid #e5e7eb; overflow: hidden;
+          display: none; position: fixed; bottom: 96px; right: 24px;
+          width: 400px; max-width: calc(100vw - 32px); height: 600px; max-height: calc(100vh - 104px);
+          background: #ffffff; border-radius: 18px;
+          border: 1px solid rgba(15, 23, 42, 0.08);
+          box-shadow: 0 20px 50px rgba(15, 23, 42, 0.16), 0 4px 12px rgba(15, 23, 42, 0.06);
+          z-index: 999999; flex-direction: column; overflow: hidden;
         }
         #panel.open { display: flex; }
         
         .header {
-          padding: 16px; background: #f8fafc; border-bottom: 1px solid #e5e7eb;
-          display: flex; flex-direction: column; gap: 12px;
+          padding: 16px 20px; background: #ffffff; border-bottom: 1px solid rgba(15,23,42,0.06);
+          display: flex; justify-content: space-between; align-items: center;
         }
-        .header-top { display: flex; justify-content: space-between; align-items: center; }
-        .mode-selector { display: flex; gap: 4px; background: #e2e8f0; padding: 4px; border-radius: 6px; }
-        .mode-btn { 
-          padding: 4px 12px; border: none; background: transparent; 
-          border-radius: 4px; cursor: pointer; font-size: 13px; font-weight: 500; color: #475569;
-        }
-        .mode-btn.active { background: white; box-shadow: 0 1px 2px rgba(0,0,0,0.1); color: #0f172a; }
+        .header-left { display: flex; align-items: center; gap: 10px; }
+        .brand-dot { width: 10px; height: 10px; background: var(--brand-color, #2563eb); border-radius: 5px; }
+        .header-title { font-weight: 600; font-size: 16px; color: #0f172a; }
         
-        .tabs { display: flex; border-bottom: 1px solid #e5e7eb; background: #f8fafc; flex-shrink: 0; }
-        .tab-btn { flex: 1; padding: 10px; border: none; background: none; cursor: pointer; font-weight: bold; color: #64748b; }
+        .header-right { display: flex; align-items: center; gap: 8px; }
+        .btn-new { background: #f1f5f9; color: #475569; border: none; padding: 4px 12px; border-radius: 16px; font-size: 13px; font-weight: 500; cursor: pointer; transition: background 0.2s; }
+        .btn-new:hover { background: #e2e8f0; color: #0f172a; }
+        .btn-icon { background: none; border: none; cursor: pointer; font-size: 16px; color: #64748b; display: flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 14px; transition: background 0.2s; }
+        .btn-icon:hover { background: #f1f5f9; color: #0f172a; }
+        
+        .tabs { display: none; border-bottom: 1px solid rgba(15,23,42,0.06); background: #f8fafc; flex-shrink: 0; }
+        .tabs.visible { display: flex; }
+        .tab-btn { flex: 1; padding: 12px; border: none; background: none; cursor: pointer; font-weight: 600; font-size: 13px; color: #64748b; }
         .tab-btn.active { color: var(--brand-color, #2563eb); border-bottom: 2px solid var(--brand-color, #2563eb); }
         
         .tab-content { display: none; flex: 1; overflow: hidden; flex-direction: column; min-height: 0; }
         .tab-content.active { display: flex; }
         
-        .messages { flex: 1; padding: 16px; display: flex; flex-direction: column; gap: 12px; overflow-y: auto; min-height: 0; }
-        .msg { padding: 10px 14px; border-radius: 8px; max-width: 85%; font-size: 14px; line-height: 1.4; word-wrap: break-word; }
-        .msg.user { background: var(--brand-color, #2563eb); color: white; align-self: flex-end; }
-        .msg.agent { background: #f1f5f9; color: #0f172a; align-self: flex-start; }
-        .msg.system { background: #fef3c7; color: #92400e; align-self: center; font-size: 12px; text-align: center; }
+        .messages-container { flex: 1; min-height: 0; display: flex; flex-direction: column; position: relative; }
+        .messages { flex: 1; min-height: 0; padding: 20px; display: flex; flex-direction: column; gap: 16px; overflow-y: auto; scroll-behavior: smooth; }
         
-        .input-area { padding: 16px; border-top: 1px solid #e5e7eb; display: flex; gap: 8px; flex-shrink: 0; }
-        input[type="text"], input[type="password"], input[type="color"] { flex: 1; padding: 10px; border: 1px solid #cbd5e1; border-radius: 6px; outline: none; }
-        #chat-input { resize: none; height: 38px; line-height: 20px; padding: 8px 12px; font-family: inherit; font-size: 14px; border-radius: 8px; border: 1px solid #cbd5e1; flex: 1; outline: none; }
-        #chat-input:focus { border-color: var(--brand-color, #2563eb); box-shadow: 0 0 0 2px rgba(37,99,235,0.2); }
-        input:focus { border-color: var(--brand-color, #2563eb); box-shadow: 0 0 0 2px rgba(37,99,235,0.2); }
-        button.primary { padding: 10px 16px; background: var(--brand-color, #2563eb); color: white; border: none; border-radius: 6px; cursor: pointer; font-weight: 500; }
+        .msg { font-size: 14.5px; line-height: 1.55; word-wrap: break-word; color: #1e293b; }
+        .msg.user { align-self: flex-end; background: #f1f5f9; padding: 12px 16px; border-radius: 16px; border-bottom-right-radius: 4px; max-width: 85%; }
+        .msg.agent { align-self: flex-start; max-width: 95%; }
+        .msg.system { align-self: center; font-size: 12px; color: #94a3b8; margin: 8px 0; }
         
-        .admin-panel { padding: 16px; display: flex; flex-direction: column; gap: 12px; font-size: 13px; }
-        .admin-section { border: 1px solid #e5e7eb; padding: 12px; border-radius: 6px; }
-        .admin-section h3 { margin: 0 0 8px 0; font-size: 14px; }
-        .form-row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
-        .form-col { display: flex; flex-direction: column; margin-bottom: 8px; }
-        
-        @media (max-width: 480px) {
-          #panel { width: 100vw; height: 100vh; max-width: 100vw; max-height: 100vh; bottom: 0; right: 0; border-radius: 0; }
-          #bubble { display: none; }
+        .composer { padding: 16px 20px; background: #ffffff; border-top: 1px solid rgba(15,23,42,0.06); display: flex; align-items: center; gap: 12px; flex-shrink: 0; }
+        .composer textarea { 
+          flex: 1; border: 1px solid #e2e8f0; border-radius: 24px; padding: 10px 16px; 
+          font-size: 14px; resize: none; outline: none; background: #f8fafc; 
+          color: #0f172a; height: 44px; line-height: 22px; transition: border-color 0.2s;
         }
+        .composer textarea:focus { border-color: var(--brand-color, #2563eb); background: #ffffff; }
+        .btn-send { background: var(--brand-color, #2563eb); color: white; border: none; width: 36px; height: 36px; border-radius: 18px; cursor: pointer; display: flex; align-items: center; justify-content: center; flex-shrink: 0; transition: transform 0.1s; }
+        .btn-send:hover { transform: scale(1.05); }
+        .btn-stop { background: #ef4444; color: white; border: none; width: 36px; height: 36px; border-radius: 18px; cursor: pointer; display: none; align-items: center; justify-content: center; flex-shrink: 0; transition: transform 0.1s; }
+        .btn-stop:hover { transform: scale(1.05); }
+        
+        .starter-chips { display: flex; flex-direction: column; gap: 8px; margin-top: 24px; }
+        .starter-chip { background: #ffffff; border: 1px solid #e2e8f0; padding: 12px 16px; border-radius: 12px; font-size: 14px; color: #334155; cursor: pointer; transition: all 0.2s; text-align: left; }
+        .starter-chip:hover { border-color: var(--brand-color, #2563eb); color: var(--brand-color, #2563eb); background: #f8fafc; }
+        
+        .thinking-pill { 
+          display: inline-flex; align-items: center; gap: 8px; 
+          background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 16px; 
+          padding: 6px 12px; font-size: 13px; color: #64748b; margin-bottom: 8px;
+        }
+        .shimmer-dot { width: 8px; height: 8px; border-radius: 4px; background: var(--brand-color, #2563eb); animation: pulse 1.5s infinite ease-in-out; }
+        @keyframes pulse { 0% { opacity: 0.4; transform: scale(0.8); } 50% { opacity: 1; transform: scale(1.2); } 100% { opacity: 0.4; transform: scale(0.8); } }
+        
+        .citation-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+        .citation-chip { 
+          display: inline-flex; align-items: center; gap: 6px; 
+          background: #f1f5f9; border: 1px solid #e2e8f0; border-radius: 16px; 
+          padding: 4px 10px; font-size: 12px; color: #475569; text-decoration: none; transition: all 0.2s;
+        }
+        .citation-chip:hover { border-color: #cbd5e1; background: #e2e8f0; color: #0f172a; }
+        
+        .action-card {
+          background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 12px; margin-top: 8px; display: flex; align-items: center; gap: 12px;
+          box-shadow: 0 1px 2px rgba(0,0,0,0.05);
+        }
+        .action-icon { display: flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 12px; font-size: 12px; }
+        .action-icon.pending { background: #e0f2fe; color: #0284c7; }
+        .action-icon.success { background: #dcfce3; color: #16a34a; }
+        .action-icon.failed { background: #fee2e2; color: #dc2626; }
+        .action-text { font-size: 13.5px; color: #334155; font-weight: 500; }
+        
+        .confirm-card {
+          background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 0; margin-top: 12px; overflow: hidden;
+          box-shadow: 0 4px 6px -1px rgba(0,0,0,0.1), 0 2px 4px -1px rgba(0,0,0,0.06);
+        }
+        .confirm-accent { height: 4px; background: linear-gradient(90deg, #f59e0b, #3b82f6); }
+        .confirm-content { padding: 16px; }
+        .confirm-title { font-weight: 600; font-size: 15px; color: #0f172a; margin-bottom: 8px; }
+        .confirm-summary { font-size: 14px; color: #475569; margin-bottom: 16px; line-height: 1.5; }
+        .confirm-actions { display: flex; gap: 8px; }
+        .btn-confirm { flex: 1; background: #0f172a; color: white; border: none; padding: 10px; border-radius: 8px; font-weight: 500; font-size: 14px; cursor: pointer; transition: background 0.2s; }
+        .btn-confirm:hover { background: #1e293b; }
+        .btn-cancel { flex: 1; background: #f1f5f9; color: #475569; border: none; padding: 10px; border-radius: 8px; font-weight: 500; font-size: 14px; cursor: pointer; transition: background 0.2s; }
+        .btn-cancel:hover { background: #e2e8f0; color: #0f172a; }
+        
+        .admin-content { padding: 20px; overflow-y: auto; flex: 1; background: #f8fafc; }
+        .admin-group { background: white; padding: 16px; border-radius: 12px; border: 1px solid #e2e8f0; margin-bottom: 16px; }
+        .admin-group h3 { margin: 0 0 12px 0; font-size: 14px; color: #0f172a; }
+        .admin-field { margin-bottom: 12px; }
+        .admin-field label { display: block; font-size: 13px; font-weight: 500; color: #475569; margin-bottom: 4px; }
+        .admin-field input[type="text"] { width: 100%; padding: 8px 12px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 13px; }
+        .admin-field input[type="color"] { padding: 2px; border: 1px solid #cbd5e1; border-radius: 4px; height: 32px; }
+        .admin-field.checkbox { display: flex; align-items: center; gap: 8px; }
+        .admin-field.checkbox label { margin: 0; }
+        .btn-save { background: #0f172a; color: white; border: none; padding: 10px 16px; border-radius: 6px; font-weight: 500; cursor: pointer; width: 100%; }
+        
       </style>
-      
+
+      <div id="bubble">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg>
+      </div>
+
       <div id="panel">
         <div class="header">
-          <div class="header-top">
-            <strong id="widget-title">Assistant</strong>
-            <div style="display: flex; gap: 4px; align-items: center;">
-              <button id="reset-btn" title="Start a new conversation" aria-label="New conversation" style="border:none;background:#e2e8f0;border-radius:12px;padding:2px 8px;cursor:pointer;font-size:12px;font-weight:600;color:#475569;">New</button>
-              <button id="admin-toggle-btn" title="Settings" style="border:none;background:transparent;cursor:pointer;font-size:18px;">⚙</button>
-              <button id="close-btn" title="Close" style="border:none;background:transparent;cursor:pointer;font-size:18px;">&times;</button>
-            </div>
+          <div class="header-left">
+            <div class="brand-dot"></div>
+            <div class="header-title" id="widget-title">Assistant</div>
+          </div>
+          <div class="header-right">
+            <button class="btn-new" id="btn-new">New</button>
+            <button class="btn-icon" id="btn-admin" title="Admin">⚙</button>
+            <button class="btn-icon" id="btn-close" title="Close">×</button>
           </div>
         </div>
         
-        <div class="tabs" id="tabs" style="display:none;">
+        <div class="tabs" id="tabs">
           <button class="tab-btn active" data-target="chat-tab">Chat</button>
           <button class="tab-btn" data-target="admin-tab">Admin</button>
         </div>
-
-        <div id="chat-tab" class="tab-content active" style="display: flex;">
-          <div class="messages" id="messages">
-            <div class="msg agent" id="welcome-msg">How can I help you today?</div>
+        
+        <div class="tab-content active" id="chat-tab">
+          <div class="messages-container">
+            <div class="messages" id="messages">
+              <div class="msg agent" id="welcome-msg">How can I help you today?</div>
+              <div class="starter-chips" id="starter-chips">
+                <button class="starter-chip">Explain policy exclusions</button>
+                <button class="starter-chip">Help me fill the quote form</button>
+              </div>
+            </div>
           </div>
-          <div class="input-area">
-            <textarea id="chat-input" rows="1" placeholder="Type a message..." autocomplete="off" autocorrect="off" autocapitalize="sentences" spellcheck="true" data-1p-ignore data-lpignore="true" data-form-type="other" aria-label="Chat input"></textarea>
-            <button id="send-btn" class="primary">Send</button>
+          <div class="composer">
+            <textarea id="composer-input" placeholder="Type a message..." autocomplete="off" data-1p-ignore data-lpignore="true" rows="1"></textarea>
+            <button class="btn-send" id="btn-send">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"></line><polygon points="22 2 15 22 11 13 2 9 22 2"></polygon></svg>
+            </button>
+            <button class="btn-stop" id="btn-stop">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><rect x="4" y="4" width="16" height="16" rx="2" ry="2"></rect></svg>
+            </button>
           </div>
         </div>
         
-        <div id="admin-tab" class="tab-content">
-          <div id="admin-login" style="padding:16px;">
-            <p>Enter owner PIN (default: admin)</p>
-            <input type="password" id="admin-pin" placeholder="PIN" autocomplete="one-time-code" data-1p-ignore data-lpignore="true" />
-            <div id="admin-pin-error" role="alert" style="display:none; color:#dc2626; font-size:12px; margin-top:4px;"></div>
-            <button id="admin-login-btn" class="primary" style="margin-top:8px;">Unlock</button>
-          </div>
-          <div id="admin-settings" class="admin-panel" style="display:none;">
-             <div class="admin-section">
-                <h3>Status</h3>
-                <p>Model: Google Gemini Interactions API (gemini-4-hydrogen)</p>
-             </div>
-             <div class="admin-section">
-                <h3>Behavior & Cursor</h3>
-                <div class="form-row">
-                  <label>Animated Cursor</label>
-                  <input type="checkbox" id="cfg-animatedCursor" />
-                </div>
-                <div class="form-row">
-                  <label>Require Confirmation</label>
-                  <input type="checkbox" id="cfg-requireConfirmation" />
-                </div>
-                <div class="form-row">
-                  <label>Pause on Close</label>
-                  <input type="checkbox" id="cfg-pauseOnClose" />
-                </div>
-             </div>
-             <div class="admin-section">
-                <h3>Branding</h3>
-                <div class="form-col">
-                  <label>Widget Title</label>
-                  <input type="text" id="cfg-widgetTitle" />
-                </div>
-                <div class="form-col">
-                  <label>Welcome Message</label>
-                  <input type="text" id="cfg-welcomeMessage" />
-                </div>
-                <div class="form-row">
-                  <label>Brand Color</label>
-                  <input type="color" id="cfg-brandColor" />
-                </div>
-             </div>
-             <div class="admin-section">
-                <h3>Rules</h3>
-                <div class="form-col">
-                  <label>Exclude Selectors (comma separated)</label>
-                  <input type="text" id="cfg-excludeSelectors" />
-                </div>
-                <div class="form-col">
-                  <label>Redact Value Selectors (comma separated)</label>
-                  <input type="text" id="cfg-redactSelectors" />
-                </div>
-             </div>
-             <div class="admin-section">
-                <h3>Knowledge Base</h3>
-                <button id="btn-crawl" class="primary">Index this website</button>
-                <div id="admin-crawl-status" style="display: none; font-size: 12px; margin-top: 8px;"></div>
-                <div id="admin-crawl-list" style="font-size: 12px; margin-top: 4px; color: #475569;"></div>
-             </div>
-             <div class="admin-section">
-                <h3>Embed Snippet</h3>
-                <button id="btn-copy-snippet" class="primary">Copy Script Tag</button>
-             </div>
-             <div style="display: flex; align-items: center; gap: 8px; margin-top: 8px;">
-               <button id="btn-save-admin" class="primary" style="flex: 1;">Save Settings</button>
-               <span id="admin-save-status" style="display: none; font-size: 12px; font-weight: 600;"></span>
-             </div>
+        <div class="tab-content" id="admin-tab">
+          <div class="admin-content">
+            <div class="admin-group">
+              <h3>Appearance</h3>
+              <div class="admin-field"><label>Widget Title</label><input type="text" id="cfg-widgetTitle"></div>
+              <div class="admin-field"><label>Welcome Message</label><input type="text" id="cfg-welcomeMessage"></div>
+              <div class="admin-field"><label>Brand Color</label><input type="color" id="cfg-brandColor"></div>
+            </div>
+            <div class="admin-group">
+              <h3>Behavior</h3>
+              <div class="admin-field checkbox"><input type="checkbox" id="cfg-animatedCursor"><label>Show Animated Cursor</label></div>
+              <div class="admin-field checkbox"><input type="checkbox" id="cfg-requireConfirmation"><label>Require Confirmation for Actions</label></div>
+              <div class="admin-field checkbox"><input type="checkbox" id="cfg-pauseOnClose"><label>Pause Tasks on Close</label></div>
+            </div>
+            <button class="btn-save" id="btn-save">Save Settings</button>
           </div>
         </div>
       </div>
-      <div id="bubble" aria-label="Open Agent">Agent</div>
     `;
 
-    this.shadowRoot.getElementById('bubble')?.addEventListener('click', () => this.togglePanel());
-    this.shadowRoot.getElementById('close-btn')?.addEventListener('click', () => this.togglePanel(false));
+    this.setupEvents();
+  }
+
+  private setupEvents() {
+    const bubble = this.shadowRoot.getElementById('bubble');
+    const btnClose = this.shadowRoot.getElementById('btn-close');
+    const btnNew = this.shadowRoot.getElementById('btn-new');
+    const btnAdmin = this.shadowRoot.getElementById('btn-admin');
+    const input = this.shadowRoot.getElementById('composer-input') as HTMLTextAreaElement;
+    const btnSend = this.shadowRoot.getElementById('btn-send');
+    const btnStop = this.shadowRoot.getElementById('btn-stop');
+    const tabs = this.shadowRoot.getElementById('tabs');
+    const tabBtns = this.shadowRoot.querySelectorAll('.tab-btn');
+    const starterChips = this.shadowRoot.querySelectorAll('.starter-chip');
+
+    bubble?.addEventListener('click', () => this.togglePanel());
+    btnClose?.addEventListener('click', () => this.togglePanel(false));
     
-    this.shadowRoot.getElementById('admin-toggle-btn')?.addEventListener('click', () => {
-       const tabs = this.shadowRoot.getElementById('tabs');
-       if (tabs?.style.display === 'none') {
-         tabs.style.display = 'flex';
+    btnNew?.addEventListener('click', () => {
+       const w = (window as any).WebsiteAgent;
+       if (w) w.resetPrivateSession();
+    });
+
+    let adminOpen = false;
+    btnAdmin?.addEventListener('click', () => {
+       adminOpen = !adminOpen;
+       if (adminOpen) {
+          tabs?.classList.add('visible');
+          (tabBtns[1] as HTMLElement).click();
        } else {
-         tabs!.style.display = 'none';
+          tabs?.classList.remove('visible');
+          (tabBtns[0] as HTMLElement).click();
        }
     });
 
-    this.shadowRoot.querySelectorAll('.tab-btn').forEach(btn => {
+    tabBtns.forEach(btn => {
       btn.addEventListener('click', (e) => {
-         const target = (e.target as HTMLElement).getAttribute('data-target');
-         this.shadowRoot.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
-         (e.target as HTMLElement).classList.add('active');
-         
-         this.shadowRoot.querySelectorAll('.tab-content').forEach(tc => (tc as HTMLElement).style.display = 'none');
-         this.shadowRoot.getElementById(target!)!.style.display = 'flex';
+        tabBtns.forEach(b => b.classList.remove('active'));
+        const target = e.target as HTMLElement;
+        target.classList.add('active');
+        
+        this.shadowRoot.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+        this.shadowRoot.getElementById(target.dataset.target!)?.classList.add('active');
       });
     });
 
-    const loginAdmin = () => {
-      const pin = (this.shadowRoot.getElementById('admin-pin') as HTMLInputElement).value;
-      const errorDiv = this.shadowRoot.getElementById('admin-pin-error') as HTMLElement;
-      if (pin === 'admin' || pin === process.env.ADMIN_PASSCODE) {
-        sessionStorage.setItem('admin_unlocked', '1');
-        this.shadowRoot.getElementById('admin-login')!.style.display = 'none';
-        const adminPinEl = this.shadowRoot.getElementById('admin-pin');
-        if (adminPinEl) adminPinEl.remove();
-        this.shadowRoot.getElementById('admin-settings')!.style.display = 'flex';
-        this.populateAdmin();
-        if (errorDiv) errorDiv.style.display = 'none';
-      } else {
-        if (errorDiv) {
-          errorDiv.innerText = "Incorrect PIN. Please try again.";
-          errorDiv.style.display = 'block';
-        }
-        this.shadowRoot.getElementById('admin-pin')?.focus();
-      }
-    };
-    this.shadowRoot.getElementById('admin-login-btn')?.addEventListener('click', loginAdmin);
-    this.shadowRoot.getElementById('admin-pin')?.addEventListener('keypress', (e) => {
-      if (e.key === 'Enter') loginAdmin();
-    });
-    this.shadowRoot.getElementById('admin-pin')?.addEventListener('input', () => {
-      const errorDiv = this.shadowRoot.getElementById('admin-pin-error') as HTMLElement;
-      if (errorDiv) errorDiv.style.display = 'none';
-    });
-
-    if (sessionStorage.getItem('admin_unlocked') === '1') {
-       this.shadowRoot.getElementById('admin-login')!.style.display = 'none';
-       this.shadowRoot.getElementById('admin-settings')!.style.display = 'flex';
-       this.populateAdmin();
-    }
-    
-    this.shadowRoot.getElementById('reset-btn')?.addEventListener('click', () => {
-       const wAgent = (window as any).WebsiteAgent;
-       if (wAgent) {
-         wAgent.resetPrivateSession();
-         const chatTabBtn = this.shadowRoot.querySelector('.tab-btn[data-target="chat-tab"]') as HTMLElement;
-         if (chatTabBtn) chatTabBtn.click();
-       }
-    });
-    
-    this.shadowRoot.getElementById('btn-save-admin')?.addEventListener('click', async () => {
-       const btn = this.shadowRoot.getElementById('btn-save-admin') as HTMLButtonElement;
-       const status = this.shadowRoot.getElementById('admin-save-status') as HTMLElement;
-       btn.disabled = true;
-       btn.innerText = 'Saving...';
-       status.style.display = 'none';
-
-       const cfg = {
-         animatedCursor: (this.shadowRoot.getElementById('cfg-animatedCursor') as HTMLInputElement).checked,
-         requireConfirmation: (this.shadowRoot.getElementById('cfg-requireConfirmation') as HTMLInputElement).checked,
-         pauseOnClose: (this.shadowRoot.getElementById('cfg-pauseOnClose') as HTMLInputElement).checked,
-         widgetTitle: (this.shadowRoot.getElementById('cfg-widgetTitle') as HTMLInputElement).value,
-         welcomeMessage: (this.shadowRoot.getElementById('cfg-welcomeMessage') as HTMLInputElement).value,
-         brandColor: (this.shadowRoot.getElementById('cfg-brandColor') as HTMLInputElement).value,
-         excludeSelectors: (this.shadowRoot.getElementById('cfg-excludeSelectors') as HTMLInputElement).value,
-         redactSelectors: (this.shadowRoot.getElementById('cfg-redactSelectors') as HTMLInputElement).value,
-       };
-       
-       let success = true;
-       if (this.onAdminSave) {
-         try {
-           success = await this.onAdminSave(cfg);
-         } catch (e) {
-           success = false;
-         }
-       }
-       
-       btn.disabled = false;
-       btn.innerText = 'Save Settings';
-       status.style.display = 'inline-block';
-       
-       if (success) {
-         this.applyConfig(cfg);
-         status.style.color = '#15803d';
-         status.innerText = '✓ Settings saved';
-         setTimeout(() => { status.style.display = 'none'; }, 3500);
-       } else {
-         status.style.color = '#dc2626';
-         status.innerText = 'Failed to save settings';
-       }
-    });
-
-    this.shadowRoot.getElementById('btn-copy-snippet')?.addEventListener('click', () => {
-       const wAgent = (window as any).WebsiteAgent;
-       const apiBase = wAgent && wAgent.apiBase ? wAgent.apiBase : window.location.origin;
-       const projectId = wAgent && wAgent.projectId ? wAgent.projectId : 'site_demo';
-       const script = `<script defer src="${apiBase}/sdk/v1/widget.js" data-project-id="${projectId}"></script>`;
-       navigator.clipboard.writeText(script).catch(() => {});
-       const btn = this.shadowRoot.getElementById('btn-copy-snippet') as HTMLButtonElement;
-       const oldText = btn.innerText;
-       btn.innerText = '✓ Copied!';
-       setTimeout(() => { btn.innerText = oldText; }, 2500);
-    });
-
-    this.shadowRoot.getElementById('btn-crawl')?.addEventListener('click', async () => {
-       const btn = this.shadowRoot.getElementById('btn-crawl') as HTMLButtonElement;
-       btn.disabled = true;
-       btn.innerText = 'Indexing...';
-       
-       if (this.onCrawl) {
-         try {
-           await this.onCrawl();
-         } catch (e) {}
-       }
-       
-       btn.disabled = false;
-       btn.innerText = 'Index this website';
-       
-       const statusBadge = this.shadowRoot.getElementById('admin-crawl-status');
-       if (statusBadge && (window as any).__lastCrawlCount !== undefined) {
-         const count = (window as any).__lastCrawlCount;
-         statusBadge.style.color = '#15803d';
-         statusBadge.innerText = `✓ Indexed ${count} pages`;
-         statusBadge.style.display = 'inline-block';
-         
-         const list = this.shadowRoot.getElementById('admin-crawl-list');
-         if (list && (window as any).__lastCrawlSources) {
-           list.innerHTML = ((window as any).__lastCrawlSources as any[])
-             .slice(0, 5)
-             .map(s => `<div style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">• <a href="${s.url}" target="_blank" style="color:inherit;text-decoration:none;">${s.title || s.url}</a></div>`)
-             .join('');
-           if (((window as any).__lastCrawlSources).length > 5) {
-             list.innerHTML += `<div>+ ${((window as any).__lastCrawlSources).length - 5} more</div>`;
-           }
-         }
-       } else if (statusBadge) {
-         statusBadge.style.color = '#15803d';
-         statusBadge.innerText = `✓ Indexing completed`;
-         statusBadge.style.display = 'inline-block';
-       }
-    });
-
     const send = () => {
-      const input = this.shadowRoot.getElementById('chat-input') as HTMLTextAreaElement;
       const text = input.value.trim();
-      if (text) {
-        this.appendMessage('You', text, 'user');
-        input.value = '';
-        this.onSendMessage(text);
-      }
+      if (!text) return;
+      input.value = '';
+      const chips = this.shadowRoot.getElementById('starter-chips');
+      if (chips) chips.style.display = 'none';
+      this.onSendMessage(text);
     };
 
-    this.shadowRoot.getElementById('send-btn')?.addEventListener('click', send);
-    this.shadowRoot.getElementById('chat-input')?.addEventListener('keydown', (e) => {
+    btnSend?.addEventListener('click', send);
+    input.addEventListener('keydown', (e) => {
       if (e.key === 'Enter' && !e.shiftKey) {
         e.preventDefault();
         send();
       }
     });
 
-    document.addEventListener('keydown', (e) => {
-      if (e.shiftKey && (e.ctrlKey || e.metaKey) && e.key === 'A') {
-         this.shadowRoot.getElementById('admin-toggle-btn')?.click();
+    btnStop?.addEventListener('click', () => {
+      if (this.stopGeneration) this.stopGeneration();
+    });
+
+    starterChips.forEach(chip => {
+      chip.addEventListener('click', (e) => {
+         const text = (e.target as HTMLElement).innerText;
+         const chips = this.shadowRoot.getElementById('starter-chips');
+         if (chips) chips.style.display = 'none';
+         this.appendMessage('You', text, 'user');
+         this.onSendMessage(text);
+      });
+    });
+
+    const btnSave = this.shadowRoot.getElementById('btn-save');
+    btnSave?.addEventListener('click', async () => {
+      if (this.onAdminSave) {
+        const cfg = {
+          animatedCursor: (this.shadowRoot.getElementById('cfg-animatedCursor') as HTMLInputElement).checked,
+          requireConfirmation: (this.shadowRoot.getElementById('cfg-requireConfirmation') as HTMLInputElement).checked,
+          pauseOnClose: (this.shadowRoot.getElementById('cfg-pauseOnClose') as HTMLInputElement).checked,
+          widgetTitle: (this.shadowRoot.getElementById('cfg-widgetTitle') as HTMLInputElement).value,
+          welcomeMessage: (this.shadowRoot.getElementById('cfg-welcomeMessage') as HTMLInputElement).value,
+          brandColor: (this.shadowRoot.getElementById('cfg-brandColor') as HTMLInputElement).value,
+        };
+        btnSave.innerText = 'Saving...';
+        await this.onAdminSave(cfg);
+        btnSave.innerText = 'Save Settings';
       }
     });
-    if (new URLSearchParams(window.location.search).get('agent-admin') === '1') {
-       this.shadowRoot.getElementById('admin-toggle-btn')?.click();
-    }
   }
 
   public applyConfig(cfg: any) {
@@ -438,13 +353,6 @@ export class WidgetUI {
     (this.shadowRoot.getElementById('cfg-widgetTitle') as HTMLInputElement).value = cfg.widgetTitle || 'Assistant';
     (this.shadowRoot.getElementById('cfg-welcomeMessage') as HTMLInputElement).value = cfg.welcomeMessage || 'How can I help you today?';
     (this.shadowRoot.getElementById('cfg-brandColor') as HTMLInputElement).value = cfg.brandColor || '#2563eb';
-    (this.shadowRoot.getElementById('cfg-excludeSelectors') as HTMLInputElement).value = cfg.excludeSelectors || '';
-    (this.shadowRoot.getElementById('cfg-redactSelectors') as HTMLInputElement).value = cfg.redactSelectors || '';
-  }
-
-  public clearMessages() {
-    const list = this.shadowRoot.getElementById('messages');
-    if (list) list.innerHTML = `<div class="msg agent" id="welcome-msg">${this.latestConfig.welcomeMessage || 'How can I help you today?'}</div>`;
   }
 
   public togglePanel(force?: boolean) {
@@ -459,17 +367,14 @@ export class WidgetUI {
   public appendMessage(sender: string, text: string, type: 'user' | 'agent' | 'system' = 'agent') {
     const list = this.shadowRoot.getElementById('messages');
     if (!list) return;
+    
+    // Remove starter chips if not user message just in case
+    const chips = this.shadowRoot.getElementById('starter-chips');
+    if (chips && type === 'user') chips.style.display = 'none';
+
     const div = document.createElement('div');
     div.className = `msg ${type}`;
-    if (type === 'agent' && text.includes('msg-body')) {
-       // text already contains HTML from citations logic. The actual message needs safe markdown.
-       const match = text.match(/<div class="msg-body">([\s\S]*?)<\/div>(.*)/);
-       if (match) {
-          div.innerHTML = `<div class="msg-body">${renderSafeMarkdown(match[1])}</div>${match[2]}`;
-       } else {
-          div.innerHTML = renderSafeMarkdown(text);
-       }
-    } else if (type === 'agent') {
+    if (type === 'agent') {
        div.innerHTML = renderSafeMarkdown(text);
     } else {
        div.innerText = text;
@@ -478,7 +383,139 @@ export class WidgetUI {
     list.scrollTop = list.scrollHeight;
   }
 
+  public clearMessages() {
+    const list = this.shadowRoot.getElementById('messages');
+    if (list) {
+      list.innerHTML = `
+        <div class="msg agent" id="welcome-msg">${this.latestConfig.welcomeMessage || 'How can I help you today?'}</div>
+        <div class="starter-chips" id="starter-chips">
+          <button class="starter-chip">Explain policy exclusions</button>
+          <button class="starter-chip">Help me fill the quote form</button>
+        </div>
+      `;
+      const starterChips = list.querySelectorAll('.starter-chip');
+      starterChips.forEach(chip => {
+        chip.addEventListener('click', (e) => {
+           const text = (e.target as HTMLElement).innerText;
+           const chps = this.shadowRoot.getElementById('starter-chips');
+           if (chps) chps.style.display = 'none';
+           this.appendMessage('You', text, 'user');
+           this.onSendMessage(text);
+        });
+      });
+    }
+  }
+
+  // --- Generative UI & Streaming Methods ---
+
+  private setInputState(isGenerating: boolean) {
+      const btnSend = this.shadowRoot.getElementById('btn-send');
+      const btnStop = this.shadowRoot.getElementById('btn-stop');
+      if (btnSend && btnStop) {
+          if (isGenerating) {
+              btnSend.style.display = 'none';
+              btnStop.style.display = 'flex';
+          } else {
+              btnSend.style.display = 'flex';
+              btnStop.style.display = 'none';
+          }
+      }
+  }
+
+  public showThinking() {
+    this.setInputState(true);
+    const list = this.shadowRoot.getElementById('messages');
+    if (!list) return;
+    
+    let pill = this.shadowRoot.getElementById('thinking-pill');
+    if (!pill) {
+       pill = document.createElement('div');
+       pill.id = 'thinking-pill';
+       pill.className = 'thinking-pill';
+       list.appendChild(pill);
+    }
+    pill.innerHTML = `<div class="shimmer-dot"></div><span>Thinking...</span>`;
+    list.scrollTop = list.scrollHeight;
+  }
+
+  public updateStatus(label: string) {
+    const pill = this.shadowRoot.getElementById('thinking-pill');
+    if (pill) {
+       pill.innerHTML = `<div class="shimmer-dot"></div><span>${label}</span>`;
+    }
+  }
+
+  public hideThinking() {
+     // Nothing explicitly done here if clearStatus is called
+  }
+
+  public clearStatus() {
+    const pill = this.shadowRoot.getElementById('thinking-pill');
+    if (pill) pill.remove();
+  }
+
+  public startStreamingMessage(id: string) {
+    const list = this.shadowRoot.getElementById('messages');
+    if (!list) return;
+    const div = document.createElement('div');
+    div.id = `msg-${id}`;
+    div.className = 'msg agent';
+    list.appendChild(div);
+  }
+
+  public updateStreamingMessage(id: string, text: string, citations: any[]) {
+    const msgDiv = this.shadowRoot.getElementById(`msg-${id}`);
+    if (msgDiv) {
+       let html = renderSafeMarkdown(text);
+       if (citations && citations.length > 0) {
+           const unique = new Map();
+           for (const c of citations) {
+               unique.set(c.url.replace(/\/$/, ''), c);
+           }
+           const chips = Array.from(unique.values()).map(c => 
+               `<a href="${c.url}" target="_blank" rel="noopener noreferrer" class="citation-chip">📄 ${c.title}</a>`
+           ).join('');
+           html += `<div class="citation-chips">${chips}</div>`;
+       }
+       msgDiv.innerHTML = html;
+       const list = this.shadowRoot.getElementById('messages');
+       if (list) list.scrollTop = list.scrollHeight;
+    }
+  }
+
+  public endStreamingMessage(id: string) {
+      this.setInputState(false);
+  }
+
+  public showActionProgress(action: any) {
+    this.setInputState(true);
+    const list = this.shadowRoot.getElementById('messages');
+    if (!list) return;
+    const div = document.createElement('div');
+    div.id = `action-${action.actionId}`;
+    div.className = 'action-card';
+    div.innerHTML = `
+       <div class="action-icon pending"><div class="shimmer-dot" style="background:#0284c7;"></div></div>
+       <div class="action-text">${action.summary || 'Performing action...'}</div>
+    `;
+    list.appendChild(div);
+    list.scrollTop = list.scrollHeight;
+  }
+
+  public updateActionProgress(actionId: string, status: string) {
+    const div = this.shadowRoot.getElementById(`action-${actionId}`);
+    if (div) {
+        const icon = div.querySelector('.action-icon');
+        if (icon) {
+            icon.className = `action-icon ${status === 'success' ? 'success' : 'failed'}`;
+            icon.innerHTML = status === 'success' ? '✓' : '✗';
+        }
+    }
+    this.setInputState(false);
+  }
+
   public requestConfirmation(action: ActionProposal): Promise<boolean> {
+    this.setInputState(false);
     return new Promise((resolve) => {
       const list = this.shadowRoot.getElementById('messages');
       if (!list) return resolve(false);
@@ -486,26 +523,37 @@ export class WidgetUI {
       const div = document.createElement('div');
       div.className = 'confirm-card';
       div.innerHTML = `
-        <div style="background: white; border: 1px solid #e5e7eb; border-radius: 8px; padding: 12px; margin-top: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.05);">
-          <strong>Confirmation Required</strong>
-          <p style="margin:8px 0;font-size:14px;color:#475569;">${action.summary}</p>
-          <div style="display: flex; gap: 8px; margin-top: 12px;">
-            <button class="btn-yes" style="flex: 1; padding: 8px; border-radius: 4px; cursor: pointer; border: none; font-weight: 500; background: #10b981; color: white;">Confirm</button>
-            <button class="btn-no" style="flex: 1; padding: 8px; border-radius: 4px; cursor: pointer; border: none; font-weight: 500; background: #ef4444; color: white;">Cancel</button>
+        <div class="confirm-accent"></div>
+        <div class="confirm-content">
+          <div class="confirm-title">Confirmation Required</div>
+          <div class="confirm-summary">${action.summary}</div>
+          <div class="confirm-actions">
+            <button class="btn-confirm">Confirm & Submit</button>
+            <button class="btn-cancel">Cancel</button>
           </div>
         </div>
       `;
       
-      const btnYes = div.querySelector('.btn-yes');
-      const btnNo = div.querySelector('.btn-no');
+      const btnYes = div.querySelector('.btn-confirm');
+      const btnNo = div.querySelector('.btn-cancel');
       
       btnYes?.addEventListener('click', () => {
-        div.innerHTML = `<span style="color:#10b981">✓ Confirmed</span>`;
+        div.innerHTML = `
+           <div class="action-card" style="margin:0; border:none; box-shadow:none; padding:12px 16px;">
+              <div class="action-icon success">✓</div>
+              <div class="action-text">Confirmed: ${action.summary}</div>
+           </div>
+        `;
         resolve(true);
       });
       
       btnNo?.addEventListener('click', () => {
-        div.innerHTML = `<span style="color:#ef4444">✗ Cancelled</span>`;
+        div.innerHTML = `
+           <div class="action-card" style="margin:0; border:none; box-shadow:none; padding:12px 16px;">
+              <div class="action-icon failed">✗</div>
+              <div class="action-text">Cancelled: ${action.summary}</div>
+           </div>
+        `;
         resolve(false);
       });
       

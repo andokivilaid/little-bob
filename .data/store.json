@@ -119,6 +119,50 @@
         "skipped": 0,
         "failed": 0
       }
+    },
+    {
+      "jobId": "job_e59ca09f-c19d-4e5c-9c26-52fced87faac",
+      "status": "ready",
+      "counts": {
+        "discovered": 3,
+        "fetched": 3,
+        "indexed": 3,
+        "skipped": 0,
+        "failed": 0
+      }
+    },
+    {
+      "jobId": "job_e1076985-eb04-4501-af47-75df216b1f5e",
+      "status": "ready",
+      "counts": {
+        "discovered": 3,
+        "fetched": 3,
+        "indexed": 3,
+        "skipped": 0,
+        "failed": 0
+      }
+    },
+    {
+      "jobId": "job_bf834133-98da-45c7-a455-1bb5f6ca92f5",
+      "status": "ready",
+      "counts": {
+        "discovered": 3,
+        "fetched": 3,
+        "indexed": 3,
+        "skipped": 0,
+        "failed": 0
+      }
+    },
+    {
+      "jobId": "job_4ea9f780-ddb1-4c21-bbd1-67f769d9ced7",
+      "status": "ready",
+      "counts": {
+        "discovered": 3,
+        "fetched": 3,
+        "indexed": 3,
+        "skipped": 0,
+        "failed": 0
+      }
     }
   ],
   "logs": [
@@ -550,10 +594,14 @@
     }
   ],
   "config": {
-    "widgetTitle": "Assistant",
+    "requireConfirmation": false,
+    "allowAssistMode": true,
+    "animatedCursor": false,
+    "pauseOnClose": false,
     "brandColor": "#2563eb",
-    "animatedCursor": true,
-    "requireConfirmation": true,
-    "pauseOnClose": true
+    "welcomeMessage": "How can I help you today?",
+    "widgetTitle": "Assistant",
+    "excludeSelectors": "",
+    "redactSelectors": ""
   }
 }

@@ -36,7 +36,7 @@ export default function Console() {
   };
 
   return (
-    <div className="max-w-5xl mx-auto p-8">
+    <div className="max-w-5xl mx-auto p-8 pb-28">
       <h1 className="text-3xl font-bold mb-8">Owner Console</h1>
       
       <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-8 mb-12">

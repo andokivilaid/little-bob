@@ -364,6 +364,7 @@ export class WidgetUI {
     const crawlStatus = this.shadowRoot.getElementById('admin-crawl-status');
     const btnCopy = this.shadowRoot.getElementById('btn-copy-snippet') as HTMLButtonElement;
     const originInput = this.shadowRoot.getElementById('cfg-origin') as HTMLInputElement;
+    if (originInput) originInput.value = window.location.origin;
 
     const tryUnlock = async () => {
       const pinInput = this.shadowRoot.getElementById('admin-pin') as HTMLInputElement;
@@ -381,8 +382,7 @@ export class WidgetUI {
         pinInput.disabled = true;
 
         try {
-          // fetch fresh /api/v1/admin/overview
-          const apiBase = window.location.origin.includes('localhost') ? 'http://localhost:3000' : 'https://try-website-agent.vercel.app';
+          const apiBase = (window as any).__WEBSITE_AGENT_API_BASE__ || (window.location.origin.includes('localhost') ? 'http://localhost:3000' : 'https://try-website-agent.vercel.app');
           const res = await fetch(`${apiBase}/api/v1/admin/overview`);
           if (res.ok) {
             const data = await res.json();
@@ -390,9 +390,10 @@ export class WidgetUI {
               this.applyConfig(data.config);
             }
           }
-          this.populateAdmin();
         } catch (e) {
-          console.error(e);
+          console.warn("Failed to fetch fresh admin config, using local.", e);
+        } finally {
+          this.populateAdmin();
         }
       } else {
         if (pinError) {
@@ -477,15 +478,28 @@ export class WidgetUI {
   }
 
   public populateAdmin() {
-    const cfg = this.latestConfig;
-    (this.shadowRoot.getElementById('cfg-animatedCursor') as HTMLInputElement).checked = cfg.animatedCursor !== false;
-    (this.shadowRoot.getElementById('cfg-requireConfirmation') as HTMLInputElement).checked = cfg.requireConfirmation !== false;
-    (this.shadowRoot.getElementById('cfg-pauseOnClose') as HTMLInputElement).checked = cfg.pauseOnClose !== false;
+    const cfg = this.latestConfig || {};
+    
+    // Helper to safely parse booleans from config (handles both boolean and string "true"/"false")
+    const getBool = (val: any, def: boolean) => {
+      if (val === undefined || val === null) return def;
+      if (typeof val === 'string') return val === 'true';
+      return !!val;
+    };
+
+    (this.shadowRoot.getElementById('cfg-animatedCursor') as HTMLInputElement).checked = getBool(cfg.animatedCursor, true);
+    (this.shadowRoot.getElementById('cfg-requireConfirmation') as HTMLInputElement).checked = getBool(cfg.requireConfirmation, true);
+    (this.shadowRoot.getElementById('cfg-pauseOnClose') as HTMLInputElement).checked = getBool(cfg.pauseOnClose, true);
     (this.shadowRoot.getElementById('cfg-widgetTitle') as HTMLInputElement).value = cfg.widgetTitle || 'Assistant';
     (this.shadowRoot.getElementById('cfg-welcomeMessage') as HTMLInputElement).value = cfg.welcomeMessage || 'How can I help you today?';
     (this.shadowRoot.getElementById('cfg-brandColor') as HTMLInputElement).value = cfg.brandColor || '#2563eb';
     (this.shadowRoot.getElementById('cfg-excludeSelectors') as HTMLInputElement).value = (typeof cfg.excludeSelectors === 'string' ? cfg.excludeSelectors : (Array.isArray(cfg.excludeSelectors) ? cfg.excludeSelectors.join(', ') : '')) || '';
     (this.shadowRoot.getElementById('cfg-redactSelectors') as HTMLInputElement).value = (typeof cfg.redactSelectors === 'string' ? cfg.redactSelectors : (Array.isArray(cfg.redactSelectors) ? cfg.redactSelectors.join(', ') : '')) || '';
+    
+    const originInput = this.shadowRoot.getElementById('cfg-origin') as HTMLInputElement;
+    if (originInput) {
+      originInput.value = window.location.origin;
+    }
   }
 
   public togglePanel(force?: boolean) {

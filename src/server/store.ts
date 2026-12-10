@@ -29,7 +29,7 @@ let store: StoreData = {
   sources: [], jobs: [], logs: [], config: {
     requireConfirmation: true, allowAssistMode: true,
     animatedCursor: true, pauseOnClose: true,
-    brandColor: '#0070f3', welcomeMessage: 'How can I help you today?',
+    brandColor: '#2563eb', welcomeMessage: 'How can I help you today?',
     widgetTitle: 'Assistant', excludeSelectors: '', redactSelectors: ''
   }
 };
@@ -42,7 +42,7 @@ if (fs.existsSync(storePath)) {
       config: {
         requireConfirmation: true, allowAssistMode: true,
         animatedCursor: true, pauseOnClose: true,
-        brandColor: '#0070f3', welcomeMessage: 'How can I help you today?',
+        brandColor: '#2563eb', welcomeMessage: 'How can I help you today?',
         widgetTitle: 'Assistant', excludeSelectors: '', redactSelectors: '',
         ...loaded.config
       }

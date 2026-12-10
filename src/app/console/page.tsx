@@ -1,19 +1,123 @@
-"use client";
-import { useState } from "react";
+'use client';
+import { useState, useEffect } from 'react';
+
 export default function Console() {
   const [status, setStatus] = useState("idle");
+  const [data, setData] = useState<any>(null);
+
+  const fetchOverview = async () => {
+    try {
+      const res = await fetch('/api/v1/admin/overview');
+      setData(await res.json());
+    } catch {}
+  };
+
+  useEffect(() => { fetchOverview(); }, []);
+
   const crawl = async () => {
     setStatus("crawling");
-    await new Promise(r => setTimeout(r, 2000));
-    setStatus("ready");
+    try {
+      const res = await fetch('/api/v1/admin/crawl-jobs', { method: 'POST' });
+      const job = await res.json();
+      
+      const poll = setInterval(async () => {
+        const check = await fetch(`/api/v1/admin/crawl-jobs/${job.jobId}`);
+        const checkedJob = await check.json();
+        if (checkedJob.status === 'ready' || checkedJob.status === 'failed') {
+          setStatus(checkedJob.status);
+          clearInterval(poll);
+          fetchOverview();
+        }
+      }, 1000);
+    } catch {
+      setStatus("failed");
+    }
   };
+
   return (
-    <div className="p-8">
-      <h1 className="text-2xl font-bold">Owner Console</h1>
-      <p>Snippet:</p>
-      <pre className="bg-gray-100 p-2 text-sm">{`<script defer src="/sdk/v1/widget.js" data-project-id="site_demo_nordic_travel"></script>`}</pre>
-      <button onClick={crawl} className="bg-blue-500 text-white p-2 mt-4">Index public website</button>
-      <p className="mt-2">Status: {status}</p>
+    <div className="max-w-5xl mx-auto p-8">
+      <h1 className="text-3xl font-bold mb-8">Owner Console</h1>
+      
+      <div className="grid md:grid-cols-2 gap-8 mb-12">
+        <div className="bg-white p-6 border rounded-lg shadow-sm">
+          <h2 className="text-xl font-semibold mb-4">Installation</h2>
+          <p className="text-sm text-gray-600 mb-2">Include this snippet in your layout:</p>
+          <pre className="bg-gray-100 p-3 rounded text-sm overflow-x-auto">
+            {`<script defer src="/sdk/v1/widget.js" data-project-id="site_demo_nordic_travel"></script>`}
+          </pre>
+          <button className="mt-4 bg-gray-200 hover:bg-gray-300 px-4 py-2 rounded text-sm font-medium" onClick={() => navigator.clipboard.writeText(`<script defer src="/sdk/v1/widget.js" data-project-id="site_demo_nordic_travel"></script>`)}>Copy Snippet</button>
+        </div>
+        
+        <div className="bg-white p-6 border rounded-lg shadow-sm">
+          <h2 className="text-xl font-semibold mb-4">Knowledge Base</h2>
+          <p className="text-sm text-gray-600 mb-4">Index public pages so the agent can answer questions.</p>
+          <button 
+            onClick={crawl} 
+            disabled={status === 'crawling'}
+            className="bg-blue-600 hover:bg-blue-700 disabled:bg-blue-300 text-white px-4 py-2 rounded text-sm font-medium"
+          >
+            {status === 'crawling' ? 'Indexing...' : 'Index public website'}
+          </button>
+          {status === 'ready' && <span className="ml-4 text-green-600 text-sm">✓ Indexed successfully</span>}
+        </div>
+      </div>
+      
+      {data && (
+        <>
+          <h2 className="text-2xl font-bold mb-4">Indexed Sources</h2>
+          <div className="overflow-x-auto mb-12">
+            <table className="w-full border-collapse">
+              <thead>
+                <tr className="bg-gray-50 border-b text-left">
+                  <th className="p-3 font-medium text-gray-600 text-sm">Title</th>
+                  <th className="p-3 font-medium text-gray-600 text-sm">URL</th>
+                  <th className="p-3 font-medium text-gray-600 text-sm">Edition</th>
+                  <th className="p-3 font-medium text-gray-600 text-sm">Hash</th>
+                </tr>
+              </thead>
+              <tbody>
+                {data.sources.map((s: any) => (
+                  <tr key={s.sourceId} className="border-b">
+                    <td className="p-3 text-sm">{s.title}</td>
+                    <td className="p-3 text-sm text-blue-600">{s.url}</td>
+                    <td className="p-3 text-sm">{s.edition}</td>
+                    <td className="p-3 text-sm text-gray-400 font-mono text-xs">{s.hash.substring(0, 12)}...</td>
+                  </tr>
+                ))}
+                {data.sources.length === 0 && (
+                  <tr><td colSpan={4} className="p-4 text-center text-gray-500">No sources indexed yet.</td></tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+
+          <h2 className="text-2xl font-bold mb-4">Recent Action Logs</h2>
+          <div className="overflow-x-auto mb-8">
+            <table className="w-full border-collapse">
+              <thead>
+                <tr className="bg-gray-50 border-b text-left">
+                  <th className="p-3 font-medium text-gray-600 text-sm">Timestamp</th>
+                  <th className="p-3 font-medium text-gray-600 text-sm">Action ID</th>
+                  <th className="p-3 font-medium text-gray-600 text-sm">Summary</th>
+                </tr>
+              </thead>
+              <tbody>
+                {data.logs.map((l: any) => (
+                  <tr key={l.logId} className="border-b">
+                    <td className="p-3 text-sm text-gray-500">{new Date(l.timestamp).toLocaleString()}</td>
+                    <td className="p-3 text-sm font-mono text-xs">{l.action}</td>
+                    <td className="p-3 text-sm">{l.summary}</td>
+                  </tr>
+                ))}
+                {data.logs.length === 0 && (
+                  <tr><td colSpan={3} className="p-4 text-center text-gray-500">No recent actions.</td></tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
+      <a href="/" className="text-blue-600 hover:underline">&larr; Back home</a>
     </div>
   );
 }

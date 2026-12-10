@@ -1,26 +1,19 @@
-import { NextResponse } from "next/server";
+import { NextResponse } from 'next/server';
+import { KnowledgeAdapter } from '@/server/adapters/knowledge';
+import { ModelAdapter } from '@/server/adapters/model';
+
 export async function POST(req: Request) {
-  const body = await req.json();
-  const msg = body.message.toLowerCase();
-  
-  if (msg.includes("fill out the quote form")) {
-    return NextResponse.json({
-      reply: "Navigating to the quote page...",
-      action: { type: "navigate", url: "/quote" }
-    });
+  try {
+    const { sessionId, message, mode, snapshot } = await req.json();
+    
+    // Hardcoded origin for demo
+    const knowledge = new KnowledgeAdapter('http://localhost:3000');
+    const model = new ModelAdapter(knowledge);
+    
+    const events = await model.generateResponse(message, mode, snapshot);
+    
+    return NextResponse.json({ events });
+  } catch (err: any) {
+    return NextResponse.json({ error: err.message }, { status: 500 });
   }
-  if (msg.includes("space tourism")) {
-    return NextResponse.json({
-      reply: "According to the conditions, we do not cover space tourism."
-    });
-  }
-  if (msg.includes("anna")) {
-    return NextResponse.json({
-      reply: "Filling the form for Anna Tamm...",
-      action: { type: "fill", target: "fullName", value: "Anna Tamm" }
-    });
-  }
-  return NextResponse.json({
-    reply: "I understand."
-  });
 }

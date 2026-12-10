@@ -1,0 +1,20 @@
+{
+  "sources": [
+    {
+      "sourceId": "edc8a3d0-3507-4a1b-8595-424c99fc3d06",
+      "url": "http://localhost:3000/conditions",
+      "title": "conditions",
+      "content": "Travel Insurance Policy Conditions\nEdition 2026.2\nEffective 1 January 2026\n\n## Coverage Limits\nWe cover up to 50,000 EUR for medical.\n\n## Exclusions\nWe do not cover space tourism, unattended baggage, undeclared pre-existing conditions, professional/extreme sports without add-on, travel to sanctioned/advisory zones.\n\n## Claims\nProcess is fast.",
+      "edition": "2026.2",
+      "effectiveDate": "2026-01-01",
+      "fetchedAt": "2026-12-10T02:05:50.775Z",
+      "hash": "40df88aa9c87c3628327785ec90e987e8e621200635322e67fecd6447c0351a1"
+    }
+  ],
+  "jobs": [],
+  "logs": [],
+  "config": {
+    "requireConfirmation": true,
+    "allowAssistMode": true
+  }
+}

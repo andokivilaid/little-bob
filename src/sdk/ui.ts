@@ -5,7 +5,7 @@ export class WidgetUI {
   private container: HTMLElement;
   private onSendMessage: (msg: string) => void;
   private onModeChange: (mode: AssistantMode) => void;
-  public mode: AssistantMode = 'assist';
+  public mode: AssistantMode = 'auto';
   
   constructor(onSendMessage: (msg: string) => void, onModeChange: (mode: AssistantMode) => void) {
     this.onSendMessage = onSendMessage;
@@ -85,14 +85,9 @@ export class WidgetUI {
             <strong>Website Agent</strong>
             <button id="close-btn" style="border:none;background:transparent;cursor:pointer;font-size:18px;">&times;</button>
           </div>
-          <div class="mode-selector">
-            <button class="mode-btn" data-mode="answer">Answer</button>
-            <button class="mode-btn" data-mode="guide">Guide</button>
-            <button class="mode-btn active" data-mode="assist">Assist</button>
-          </div>
         </div>
         <div class="messages" id="messages">
-          <div class="msg agent">Hello! I'm your Website Agent. I can answer questions about this site, guide you, or assist you by acting on your behalf. How can I help?</div>
+          <div class="msg agent">Hello! I'm your Website Agent. I can help you with anything on this site. How can I help?</div>
         </div>
         <div class="input-area">
           <input id="chat-input" type="text" placeholder="Type a message..." aria-label="Chat input" />
@@ -104,17 +99,6 @@ export class WidgetUI {
 
     this.shadowRoot.getElementById('bubble')?.addEventListener('click', () => this.togglePanel());
     this.shadowRoot.getElementById('close-btn')?.addEventListener('click', () => this.togglePanel(false));
-    
-    this.shadowRoot.querySelectorAll('.mode-btn').forEach(btn => {
-      btn.addEventListener('click', (e) => {
-        this.shadowRoot.querySelectorAll('.mode-btn').forEach(b => b.classList.remove('active'));
-        const target = e.target as HTMLElement;
-        target.classList.add('active');
-        this.mode = target.dataset.mode as AssistantMode;
-        this.onModeChange(this.mode);
-        this.appendMessage('System', `Switched to ${this.mode} mode.`, 'system');
-      });
-    });
 
     const send = () => {
       const input = this.shadowRoot.getElementById('chat-input') as HTMLInputElement;
@@ -134,7 +118,7 @@ export class WidgetUI {
 
   public clearMessages() {
     const list = this.shadowRoot.getElementById('messages');
-    if (list) list.innerHTML = `<div class="msg agent">Hello! I'm your Website Agent. I can answer questions about this site, guide you, or assist you by acting on your behalf. How can I help?</div>`;
+    if (list) list.innerHTML = `<div class="msg agent">Hello! I'm your Website Agent. I can help you with anything on this site. How can I help?</div>`;
   }
 
   public togglePanel(force?: boolean) {

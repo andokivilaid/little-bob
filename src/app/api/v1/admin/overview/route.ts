@@ -8,7 +8,7 @@ export async function GET() {
     logs: db.getLogs(),
     config: db.getConfig(),
     modelProvider: isGemini ? 'gemini' : 'local-demo',
-    modelName: isGemini ? (process.env.GEMINI_MODEL || 'gemini-2.5-flash') : 'Deterministic Local Fallback'
+    modelName: isGemini ? (process.env.GEMINI_MODEL || 'gemini-4-hydrogen') : 'Deterministic Local Fallback'
   });
 }
 

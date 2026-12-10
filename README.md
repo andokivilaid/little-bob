@@ -42,7 +42,7 @@ cp .env.example .env.local
 2. Open `.env.local` and add your Google Gemini API key:
 ```
 GEMINI_API_KEY=your_api_key_here
-GEMINI_MODEL=gemini-2.5-flash
+GEMINI_MODEL=gemini-4-hydrogen
 ```
 
 When `GEMINI_API_KEY` is present, the app will use real Google Gemini output parsing with structured JSON instead of the local deterministic fallback.

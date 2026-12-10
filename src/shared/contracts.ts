@@ -78,7 +78,7 @@ export const StreamEventSchema = z.object({
 });
 export type StreamEvent = z.infer<typeof StreamEventSchema>;
 
-export type AssistantMode = 'answer' | 'guide' | 'assist';
+export type AssistantMode = 'auto' | 'answer' | 'guide' | 'assist';
 
 export interface SourceRecord {
   sourceId: string;

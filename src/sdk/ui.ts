@@ -348,7 +348,6 @@ export class WidgetUI {
          const text = (e.target as HTMLElement).innerText;
          const chips = this.shadowRoot.getElementById('starter-chips');
          if (chips) chips.style.display = 'none';
-         this.appendMessage('You', text, 'user');
          this.onSendMessage(text);
       });
     });

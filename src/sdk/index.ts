@@ -31,7 +31,7 @@ if ((window as any).__WEBSITE_AGENT_MOUNTED__) {
       setCursor(this.cursor);
 
       this.ui = new WidgetUI(
-        (msg) => this.handleSendMessage(msg),
+        (msg) => this.sendMessage(msg),
         (mode) => this.handleModeChange(mode),
         this.projectId,
         this.apiBase

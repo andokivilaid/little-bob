@@ -91,9 +91,10 @@ export class WidgetUI {
         <div class="header">
           <div class="header-top">
             <strong id="widget-title">Assistant</strong>
-            <div>
-              <button id="admin-toggle-btn" style="border:none;background:transparent;cursor:pointer;font-size:18px;">⚙</button>
-              <button id="close-btn" style="border:none;background:transparent;cursor:pointer;font-size:18px;">&times;</button>
+            <div style="display: flex; gap: 4px; align-items: center;">
+              <button id="reset-btn" title="Start a new conversation" aria-label="New conversation" style="border:none;background:#e2e8f0;border-radius:12px;padding:2px 8px;cursor:pointer;font-size:12px;font-weight:600;color:#475569;">New</button>
+              <button id="admin-toggle-btn" title="Settings" style="border:none;background:transparent;cursor:pointer;font-size:18px;">⚙</button>
+              <button id="close-btn" title="Close" style="border:none;background:transparent;cursor:pointer;font-size:18px;">&times;</button>
             </div>
           </div>
         </div>
@@ -173,7 +174,10 @@ export class WidgetUI {
                 <h3>Embed Snippet</h3>
                 <button id="btn-copy-snippet" class="primary">Copy Script Tag</button>
              </div>
-             <button id="btn-save-admin" class="primary" style="width:100%;margin-top:8px;">Save Settings</button>
+             <div style="display: flex; align-items: center; gap: 8px; margin-top: 8px;">
+               <button id="btn-save-admin" class="primary" style="flex: 1;">Save Settings</button>
+               <span id="admin-save-status" style="display: none; font-size: 12px; font-weight: 600;"></span>
+             </div>
           </div>
         </div>
       </div>
@@ -219,7 +223,16 @@ export class WidgetUI {
        this.populateAdmin();
     }
     
-    this.shadowRoot.getElementById('btn-save-admin')?.addEventListener('click', () => {
+    this.shadowRoot.getElementById('reset-btn')?.addEventListener('click', () => {
+       const wAgent = (window as any).WebsiteAgent;
+       if (wAgent) {
+         wAgent.resetPrivateSession();
+         const chatTabBtn = this.shadowRoot.querySelector('.tab-btn[data-target="chat-tab"]') as HTMLElement;
+         if (chatTabBtn) chatTabBtn.click();
+       }
+    });
+    
+    this.shadowRoot.getElementById('btn-save-admin')?.addEventListener('click', async () => {
        const cfg = {
          animatedCursor: (this.shadowRoot.getElementById('cfg-animatedCursor') as HTMLInputElement).checked,
          requireConfirmation: (this.shadowRoot.getElementById('cfg-requireConfirmation') as HTMLInputElement).checked,

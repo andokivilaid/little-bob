@@ -7,10 +7,6 @@ export function setCursor(c: AssistantCursor) {
   cursor = c;
 }
 
-function delay(ms: number) {
-  return new Promise(res => setTimeout(res, ms));
-}
-
 export async function executeAction(action: ActionProposal, onConfirmRequest: (a: ActionProposal) => Promise<boolean>): Promise<ActionResult> {
   const result: ActionResult = {
     actionId: action.actionId,
@@ -58,17 +54,11 @@ export async function executeAction(action: ActionProposal, onConfirmRequest: (a
     if (action.type === 'set_checked') actionLabel = action.arguments.checked ? 'Checking' : 'Unchecking';
 
     if (cursor) {
-      cursor.moveToElement(el as HTMLElement, actionLabel);
-      // Natural pacing: wait ~650ms for the cursor glide + ~250ms highlight beat
-      if (cursor['active'] && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-        await delay(900);
-      } else {
-        await delay(100);
-      }
+      await cursor.moveToElement(el as HTMLElement, actionLabel);
     }
 
     if (action.type === 'scroll_to' || action.type === 'highlight') {
-      // Handled by moveToElement mostly, but we can keep success.
+      // Handled by moveToElement mostly, keep success.
       result.status = 'success';
     } else if (action.type === 'click') {
       if (cursor) cursor.clickRipple();
@@ -141,4 +131,3 @@ export async function executeAction(action: ActionProposal, onConfirmRequest: (a
   result.snapshot = collectSnapshot();
   return result;
 }
-

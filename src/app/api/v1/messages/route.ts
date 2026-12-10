@@ -10,7 +10,7 @@ export async function POST(req: Request) {
     const knowledge = new KnowledgeAdapter(origin);
     const model = new ModelAdapter(knowledge);
     
-    const events = await model.generateResponse(message, mode, snapshot);
+    const events = await model.generateResponse(message, mode, snapshot, sessionId);
     
     return NextResponse.json({ events });
   } catch (err: any) {

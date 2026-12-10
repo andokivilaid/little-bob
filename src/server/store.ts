@@ -57,3 +57,23 @@ export const db = {
     saveStore();
   }
 };
+
+
+export interface SessionState {
+  lastInteractionId?: string;
+  pendingToolCalls?: any[];
+}
+const sessions = new Map<string, SessionState>();
+export const sessionStore = {
+  get: (sessionId: string) => {
+    if (!sessions.has(sessionId)) sessions.set(sessionId, {});
+    return sessions.get(sessionId)!;
+  },
+  reset: (sessionId: string) => {
+    sessions.set(sessionId, { lastInteractionId: undefined, pendingToolCalls: undefined });
+  },
+  update: (sessionId: string, state: Partial<SessionState>) => {
+    const s = sessionStore.get(sessionId);
+    Object.assign(s, state);
+  }
+};

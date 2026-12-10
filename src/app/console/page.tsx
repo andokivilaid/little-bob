@@ -51,11 +51,7 @@ export default function Console() {
             <div className="mt-6 pt-6 border-t">
               <h3 className="text-sm font-semibold mb-2">Active Model</h3>
               <p className="text-sm text-gray-800">
-                {data.modelProvider === 'gemini' ? (
-                  <strong>Google Gemini ({data.modelName})</strong>
-                ) : (
-                  <strong>{data.modelName}</strong>
-                )}
+                <strong>{data.modelName}</strong>
               </p>
             </div>
           )}

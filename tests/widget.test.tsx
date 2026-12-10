@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { collectSnapshot, resetNavigation } from '../src/sdk/collector';
 import { executeAction } from '../src/sdk/executor';
+import { sessionStore } from '../src/server/store';
 import { KnowledgeAdapter } from '../src/server/adapters/knowledge';
 import { ModelAdapter } from '../src/server/adapters/model';
 
@@ -130,6 +131,17 @@ describe('Website Agent E2E and Unit Tests', () => {
   });
 
   describe('Server Adapters (Knowledge & Model)', () => {
+    it('Maintains session context via previous_interaction_id', async () => {
+      const sessionId = 'test-session-1';
+      sessionStore.reset(sessionId);
+
+      expect(sessionStore.get(sessionId).lastInteractionId).toBeUndefined();
+      sessionStore.update(sessionId, { lastInteractionId: 'interaction_123' });
+      expect(sessionStore.get(sessionId).lastInteractionId).toBe('interaction_123');
+      sessionStore.reset(sessionId);
+      expect(sessionStore.get(sessionId).lastInteractionId).toBeUndefined();
+    });
+
     it('Crawler SSRF guard blocks internal IPs and file protocol', () => {
       const adapter = new KnowledgeAdapter('http://localhost:3000');
       expect(() => adapter.validateCrawlUrl('http://127.0.0.1/admin')).toThrow('SSRF');
@@ -144,10 +156,10 @@ describe('Website Agent E2E and Unit Tests', () => {
       
       const model = new ModelAdapter(knowledge);
       
-      const events = await model.generateResponse('What about space tourism?', 'answer', { path: '/' } as any);
+      const events = await model.generateResponse('What about space tourism?', 'answer', { path: '/' } as any, 'test-session-1');
       expect(events[0].payload.text).toContain('do not cover space tourism');
       
-      const events2 = await model.generateResponse('What about aliens?', 'answer', { path: '/' } as any);
+      const events2 = await model.generateResponse('What about aliens?', 'answer', { path: '/' } as any, 'test-session-1');
       expect(events2[0].payload.text).toContain('do not have information');
     });
     
@@ -156,7 +168,7 @@ describe('Website Agent E2E and Unit Tests', () => {
       await knowledge.crawlAndIndex('http://localhost:3000/conditions');
       const model = new ModelAdapter(knowledge);
       
-      const events = await model.generateResponse('Find the travel insurance conditions, explain the exclusions, then help me complete the application', 'assist', { path: '/' } as any);
+      const events = await model.generateResponse('Find the travel insurance conditions, explain the exclusions, then help me complete the application', 'assist', { path: '/' } as any, 'test-session-1');
       
       const messageEv = events.find(e => e.type === 'message' && e.payload.text.toLowerCase().includes('space tourism'));
       expect(messageEv).toBeDefined();
@@ -174,7 +186,7 @@ describe('Website Agent E2E and Unit Tests', () => {
       const knowledge = new KnowledgeAdapter('http://localhost:3000');
       const model = new ModelAdapter(knowledge);
       // In test environment, NODE_ENV is 'test', so it should immediately fall back
-      const events = await model.generateResponse('What about aliens?', 'answer', { path: '/' } as any);
+      const events = await model.generateResponse('What about aliens?', 'answer', { path: '/' } as any, 'test-session-1');
       expect(events[0].payload.text).toContain('do not have information');
     });
 

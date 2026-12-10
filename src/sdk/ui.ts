@@ -196,7 +196,7 @@ export class WidgetUI {
           </div>
           <div class="header-right">
             <button class="btn-new" id="btn-new">New</button>
-            <button class="btn-icon" id="btn-admin" title="Admin">⚙</button>
+            <button class="btn-icon" id="admin-toggle-btn" title="Admin">⚙</button>
             <button class="btn-icon" id="btn-close" title="Close">×</button>
           </div>
         </div>
@@ -283,7 +283,7 @@ export class WidgetUI {
     const bubble = this.shadowRoot.getElementById('bubble');
     const btnClose = this.shadowRoot.getElementById('btn-close');
     const btnNew = this.shadowRoot.getElementById('btn-new');
-    const btnAdmin = this.shadowRoot.getElementById('btn-admin');
+    const btnAdmin = this.shadowRoot.getElementById('admin-toggle-btn');
     const input = this.shadowRoot.getElementById('composer-input') as HTMLTextAreaElement;
     const btnSend = this.shadowRoot.getElementById('btn-send');
     const btnStop = this.shadowRoot.getElementById('btn-stop');
@@ -299,10 +299,9 @@ export class WidgetUI {
        if (w) w.resetPrivateSession();
     });
 
-    let adminOpen = false;
     btnAdmin?.addEventListener('click', () => {
-       adminOpen = !adminOpen;
-       if (adminOpen) {
+       const isChatActive = tabBtns[0].classList.contains('active');
+       if (isChatActive) {
           tabs?.classList.add('visible');
           (tabBtns[1] as HTMLElement).click();
        } else {

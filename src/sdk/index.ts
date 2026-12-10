@@ -1,5 +1,5 @@
 import { WidgetUI } from './ui';
-import { collectSnapshot, resetNavigation, setConfig } from './collector';
+import { collectSnapshot, resetNavigation, setConfig, getElementById } from './collector';
 import { executeAction, setCursor } from './executor';
 import { AssistantCursor } from './cursor';
 import { AssistantMode } from '../shared/contracts';
@@ -110,7 +110,7 @@ if ((window as any).__WEBSITE_AGENT_MOUNTED__) {
 
       const handleNav = () => {
         resetNavigation();
-        setTimeout(() => this.resumePendingTask(), 100);
+        setTimeout(() => this.resumePendingTask(), 400);
       };
 
       window.addEventListener('popstate', handleNav);
@@ -155,7 +155,7 @@ if ((window as any).__WEBSITE_AGENT_MOUNTED__) {
         const msgs = JSON.parse(sessionStorage.getItem('agent_messages') || '[]');
         msgs.forEach((m: any) => this.ui.appendMessage(m.sender, m.text, m.type));
         
-        setTimeout(() => this.resumePendingTask(), 100);
+        setTimeout(() => this.resumePendingTask(), 400);
 
       } catch (err) {
         console.error("Agent init failed", err);
@@ -308,7 +308,14 @@ if ((window as any).__WEBSITE_AGENT_MOUNTED__) {
                              }
                          } else if (eventType === 'action_proposal') {
                              this.ui.clearStatus();
-                             if (payload.type === 'navigate') {
+                             let willNavigate = payload.type === 'navigate';
+                             if (payload.type === 'click' && payload.targetElementId) {
+                                 const el = getElementById(payload.targetElementId);
+                                 if (el && (el.tagName === 'A' || el.closest('a'))) {
+                                     willNavigate = true;
+                                 }
+                             }
+                             if (willNavigate) {
                                  sessionStorage.setItem('agent_pending_task', message);
                                  sessionStorage.setItem('agent_panel_open', 'true');
                                  navigated = true;
@@ -329,7 +336,31 @@ if ((window as any).__WEBSITE_AGENT_MOUNTED__) {
                          }
                      }
                  }
+                 
+                 if (buffer.trim()) {
+                     const frame = buffer.trim();
+                     let eventType = '';
+                     const dataLines = [];
+                     for (const line of frame.split(/\r?\n/)) {
+                         if (line.startsWith('event:')) eventType = line.slice(6).trim();
+                         else if (line.startsWith('data:')) dataLines.push(line.slice(5).trim());
+                     }
+                     const eventData = dataLines.join('\n');
+                     if (eventType && eventData) {
+                         try {
+                             const payload = JSON.parse(eventData);
+                             if (eventType === 'text_delta') {
+                                 currentText += payload.delta;
+                                 if (currentMessageId) this.ui.updateStreamingMessage(currentMessageId, currentText, lastCitations);
+                             } else if (eventType === 'task_completion') {
+                                 if (!navigated) sessionStorage.removeItem('agent_pending_task');
+                             }
+                         } catch(e) {}
+                     }
+                 }
+
                  if (currentText) {
+                     if (currentMessageId) this.ui.endStreamingMessage(currentMessageId);
                      const finalHtml = this.ui.formatMessageWithCitations(currentText, lastCitations);
                      this.persistMessage('Agent', finalHtml, 'agent');
                      currentMessageId = '';
@@ -368,6 +399,18 @@ if ((window as any).__WEBSITE_AGENT_MOUNTED__) {
     private async processAction(payload: any, originalMessage: string) {
        payload.requiresConfirmation = payload.type === 'submit_form' && this.config.requireConfirmation !== false;
        
+       let willNavigate = payload.type === 'navigate';
+       if (payload.type === 'click' && payload.targetElementId) {
+          const el = getElementById(payload.targetElementId);
+          if (el && (el.tagName === 'A' || el.closest('a'))) {
+              willNavigate = true;
+          }
+       }
+       if (willNavigate) {
+          sessionStorage.setItem('agent_pending_task', originalMessage);
+          sessionStorage.setItem('agent_panel_open', 'true');
+       }
+
        this.ui.showActionProgress(payload);
        const result = await executeAction(payload, async (a) => await this.ui.requestConfirmation(a));
        this.ui.updateActionProgress(payload.actionId, result.status);
@@ -380,10 +423,7 @@ if ((window as any).__WEBSITE_AGENT_MOUNTED__) {
            }).catch(() => {});
        } catch (e) {}
        
-       if (payload.type === 'navigate') {
-          sessionStorage.setItem('agent_pending_task', originalMessage);
-          sessionStorage.setItem('agent_panel_open', 'true');
-       }
+
     }
 
     private async processEvents(events: any[], originalMessage: string) {
@@ -412,15 +452,20 @@ if ((window as any).__WEBSITE_AGENT_MOUNTED__) {
          this.persistMessage('Agent', fullHtml, 'agent');
       }
 
+      let navigated = false;
+      if (events.some(e => e.type === 'action_proposal' && (e.payload.type === 'navigate' || (e.payload.type === 'click' && (() => { const el = getElementById(e.payload.targetElementId); return el && (el.tagName === 'A' || el.closest('a')); })())))) {
+          navigated = true;
+      }
+
       for (const ev of events) {
         if (ev.type === 'action_proposal') {
           await this.processAction(ev.payload, originalMessage);
         } else if (ev.type === 'task_completion') {
-           sessionStorage.removeItem('agent_pending_task');
+           if (!navigated) sessionStorage.removeItem('agent_pending_task');
         }
       }
       
-      if (!events.some(e => e.type === 'action_proposal' && e.payload.type === 'navigate')) {
+      if (!navigated) {
           sessionStorage.removeItem('agent_pending_task');
       }
     }

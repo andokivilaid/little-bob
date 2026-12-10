@@ -69,19 +69,25 @@ export class KnowledgeAdapter {
   public search(query: string) {
     const sources = db.getSources();
     const q = query.toLowerCase();
+    const stopWords = new Set(['do', 'does', 'did', 'you', 'your', 'we', 'our', 'the', 'a', 'an', 'to', 'of', 'in', 'on', 'for', 'with', 'about', 'is', 'are', 'was', 'were', 'be', 'can', 'could', 'would', 'should', 'cover', 'coverage', 'what', 'where', 'when', 'how', 'why', 'tell', 'me', 'please', 'it', 'this', 'that', 'and', 'or', 'not', 'have', 'has']);
     
+    const words = q.split(/\W+/).filter(w => w.length >= 3 && !stopWords.has(w));
+    if (words.length === 0) return [];
+
     const results = sources.map(s => {
       let score = 0;
       if (s.content.toLowerCase().includes(q)) score += 10;
       if (s.title.toLowerCase().includes(q)) score += 5;
       
-      const words = q.split(' ');
       words.forEach(w => {
         if (s.content.toLowerCase().includes(w)) score += 1;
       });
       
       return { ...s, score };
-    }).filter(s => s.score > 0).sort((a, b) => b.score - a.score);
+    }).filter(s => {
+      if (s.score <= 0) return false;
+      return words.some(w => s.content.toLowerCase().includes(w) || s.title.toLowerCase().includes(w));
+    }).sort((a, b) => b.score - a.score);
     
     return results;
   }

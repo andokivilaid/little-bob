@@ -218,6 +218,13 @@ if ((window as any).__WEBSITE_AGENT_MOUNTED__) {
       if (pendingTask && pendingTask !== 'null') {
         const msg = pendingTask;
         sessionStorage.removeItem('agent_pending_task');
+        
+        for (let i = 0; i < 20; i++) {
+           const snap = this.getSnapshot();
+           if (snap.elements && snap.elements.length > 0) break;
+           await new Promise(r => setTimeout(r, 100));
+        }
+
         await this.handleSendMessage(msg, true);
       }
     }

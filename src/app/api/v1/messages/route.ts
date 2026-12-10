@@ -8,7 +8,8 @@ export const maxDuration = 300;
 
 export async function POST(req: Request) {
   try {
-    const { sessionId, message, mode, snapshot } = await req.json();
+    const { sessionId, message, mode, snapshot: rawSnapshot } = await req.json();
+    const snapshot = Object.assign({ documentId: "doc_1", navigationId: "nav_1", revision: 1, url: "", origin: "", path: "/", title: "", language: "en", headings: [], mainText: "", elements: [], forms: [] }, rawSnapshot || {});
     
     const origin = new URL(req.url).origin || 'http://localhost:3000';
     const knowledge = new KnowledgeAdapter(origin);

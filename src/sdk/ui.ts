@@ -18,8 +18,8 @@ export function renderSafeMarkdown(text: string): string {
     }
     return match;
   });
-  html = html.replace(/^(?:[*|-])\s+(.*)$/gm, '<ul><li style="margin-left:8px; margin-bottom:4px;">$1</li></ul>');
-  html = html.replace(/<\/ul>\n<ul>/g, ''); 
+  html = html.replace(/^\s*[*-]\s+(.*)$/gm, '<ul style="margin:6px 0 6px 18px;padding:0;list-style:disc;"><li style="margin-bottom:4px;">$1</li></ul>');
+  html = html.replace(/<\/ul>\n*<ul[^>]*>/g, ''); 
   html = html.replace(/\n/g, '<br>');
   
   return html;

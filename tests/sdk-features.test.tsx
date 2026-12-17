@@ -2,11 +2,11 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { AssistantCursor } from '../src/sdk/cursor';
 import { collectSnapshot, resetNavigation } from '../src/sdk/collector';
 import { processFiles, extractClipboardFiles, MAX_ATTACHMENT_SIZE_BYTES } from '../src/sdk/attachments';
-import { VoiceController, stripForSpeech } from '../src/sdk/voice';
+import { VoiceController } from '../src/sdk/voice';
 import { WidgetUI } from '../src/sdk/ui';
-import { executeAction } from '../src/sdk/executor';
+import { executeAction, setWidgetResizeHandler } from '../src/sdk/executor';
 
-describe('Wave 2C SDK & Widget Features', () => {
+describe('Wave 2B SDK & Widget Features', () => {
   beforeEach(() => {
     document.body.innerHTML = '';
     resetNavigation();
@@ -14,6 +14,7 @@ describe('Wave 2C SDK & Widget Features', () => {
   });
 
   afterEach(() => {
+    setWidgetResizeHandler(null);
     vi.restoreAllMocks();
   });
 
@@ -139,13 +140,7 @@ describe('Wave 2C SDK & Widget Features', () => {
     });
   });
 
-  describe('VoiceController', () => {
-    it('strips markdown/HTML for speech and handles missing speechSynthesis gracefully', () => {
-      expect(stripForSpeech('**Hello** [world](https://example.com) `<script>`!')).toBe('Hello world !');
-      const vc = new VoiceController('');
-      expect(() => vc.stopSpeaking()).not.toThrow();
-    });
-
+  describe('VoiceController (STT-only)', () => {
     it('supports SpeechRecognition STT callbacks when available', async () => {
       const instances: any[] = [];
       class MockSpeechRecognition {
@@ -190,8 +185,8 @@ describe('Wave 2C SDK & Widget Features', () => {
     });
   });
 
-  describe('WidgetUI composer & admin controls', () => {
-    it('renders new composer controls, attachments, and admin settings', () => {
+  describe('WidgetUI AI Elements, Bot SVG icons, Resize API, and zero TTS', () => {
+    it('renders Bot SVG icons, resize button, and omits all TTS controls', () => {
       const onSend = vi.fn();
       const onMode = vi.fn();
       const ui = new WidgetUI(onSend, onMode, 'proj_1', 'http://localhost:3000');
@@ -200,7 +195,13 @@ describe('Wave 2C SDK & Widget Features', () => {
       expect(root.getElementById('btn-attach')).not.toBeNull();
       expect(root.getElementById('btn-screenshot')).not.toBeNull();
       expect(root.getElementById('btn-mic')).not.toBeNull();
-      expect(root.getElementById('btn-autospeak')).not.toBeNull();
+      expect(root.getElementById('btn-resize')).not.toBeNull();
+      expect(root.querySelectorAll('.icon-bot').length).toBeGreaterThanOrEqual(3);
+
+      // Zero TTS controls
+      expect(root.getElementById('btn-autospeak')).toBeNull();
+      expect(root.getElementById('cfg-autoSpeak')).toBeNull();
+      expect(root.getElementById('cfg-voiceRate')).toBeNull();
 
       ui.addAttachment({
         id: 'att_1',
@@ -213,20 +214,29 @@ describe('Wave 2C SDK & Widget Features', () => {
       expect(ui.getPendingAttachments()).toHaveLength(1);
       expect(root.getElementById('attachment-strip')?.classList.contains('has-items')).toBe(true);
 
+      // Resize API & button toggle
+      ui.setWidgetSize({ state: 'compact' });
+      expect(ui.getWidgetSize()).toMatchObject({ state: 'compact', width: 340, height: 420 });
+
+      (root.getElementById('btn-resize') as HTMLElement).click();
+      expect(ui.getWidgetSize().state).toBe('expanded');
+      expect(ui.getWidgetSize().width).toBeGreaterThan(420);
+
+      (root.getElementById('btn-resize') as HTMLElement).click();
+      expect(ui.getWidgetSize()).toMatchObject({ state: 'default', width: 420, height: 640 });
+
       ui.setAdminState(true);
       expect(root.getElementById('admin-badge')?.style.display).toBe('inline-flex');
       expect(root.getElementById('cfg-cursorSpeed')).not.toBeNull();
       expect(root.getElementById('cfg-cursorDurationMs')).not.toBeNull();
       expect(root.getElementById('cfg-voiceEnabled')).not.toBeNull();
-      expect(root.getElementById('cfg-autoSpeak')).not.toBeNull();
-      expect(root.getElementById('cfg-voiceRate')).not.toBeNull();
       expect(root.getElementById('cfg-allowScreenshots')).not.toBeNull();
       expect(root.getElementById('cfg-customInstructions')).not.toBeNull();
       expect(root.getElementById('btn-upload-knowledge')).not.toBeNull();
     });
   });
 
-  describe('Executor capture_screenshot', () => {
+  describe('Executor capture_screenshot & resize_widget', () => {
     it('executes capture_screenshot without crashing in jsdom', async () => {
       const res = await executeAction(
         {
@@ -244,6 +254,28 @@ describe('Wave 2C SDK & Widget Features', () => {
       expect(res.status).toBe('success');
       expect(res.screenshot?.mimeType).toBe('image/jpeg');
       expect(res.screenshot?.data.length).toBeGreaterThan(10);
+    });
+
+    it('executes resize_widget via registered WidgetResizeHandler', async () => {
+      const resizeSpy = vi.fn();
+      setWidgetResizeHandler(resizeSpy);
+
+      const res = await executeAction(
+        {
+          actionId: 'a2',
+          taskId: 't2',
+          documentId: 'doc1',
+          navigationId: 'nav1',
+          expectedRevision: 1,
+          type: 'resize_widget',
+          arguments: { state: 'compact' },
+          expectedOutcome: 'Widget compacted',
+          summary: 'Compact widget window',
+        },
+        async () => true
+      );
+      expect(res.status).toBe('success');
+      expect(resizeSpy).toHaveBeenCalledWith({ state: 'compact' });
     });
   });
 });

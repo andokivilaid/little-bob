@@ -44,7 +44,7 @@ export function Hero() {
 
         <motion.p variants={rise} initial="hidden" animate="show" custom={2} className="mt-7 max-w-[34rem] text-[17px] leading-relaxed text-[#525866]">
           Add one line to any website. Visitors get an assistant that knows every page, answers with links to your own
-          content, fills forms while they watch, looks at the screen and talks back. You set it up by chatting with it.
+          content, fills forms while they watch, looks at the screen and takes voice questions. You set it up by chatting with it.
         </motion.p>
 
         <motion.div variants={rise} initial="hidden" animate="show" custom={3} className="mt-9 max-w-[34rem]">

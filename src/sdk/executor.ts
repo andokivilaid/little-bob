@@ -8,6 +8,17 @@ export function setCursor(c: AssistantCursor) {
   cursor = c;
 }
 
+export type WidgetResizeHandler = (args: {
+  state?: 'compact' | 'default' | 'expanded' | 'collapsed' | 'open';
+  width?: number;
+  height?: number;
+}) => void;
+
+let widgetResizeHandler: WidgetResizeHandler | null = null;
+export function setWidgetResizeHandler(fn: WidgetResizeHandler | null) {
+  widgetResizeHandler = fn;
+}
+
 export async function executeAction(
   action: ActionProposal,
   onConfirmRequest: (a: ActionProposal) => Promise<boolean>
@@ -36,6 +47,13 @@ export async function executeAction(
 
     if (action.type === 'search_site') {
       result.status = 'success';
+      return result;
+    }
+
+    if (action.type === 'resize_widget') {
+      widgetResizeHandler?.(action.arguments || {});
+      result.status = 'success';
+      result.snapshot = collectSnapshot();
       return result;
     }
 

@@ -3,6 +3,7 @@ import {
   CrawlJob,
   ActionLogRecord,
   WidgetConfig,
+  WidgetConfigSchema,
   DEFAULT_WIDGET_CONFIG,
   SiteMapEntry,
 } from '../shared/contracts';
@@ -47,11 +48,26 @@ interface StoreData {
   adminPasswordHash?: string;
 }
 
+function sanitizeConfig(raw: unknown): WidgetConfig {
+  const input = raw && typeof raw === 'object' ? raw : {};
+  const parsed = WidgetConfigSchema.safeParse(input);
+  if (parsed.success) {
+    return {
+      ...parsed.data,
+      starterPrompts: [...parsed.data.starterPrompts],
+    };
+  }
+  return {
+    ...DEFAULT_WIDGET_CONFIG,
+    starterPrompts: [...DEFAULT_WIDGET_CONFIG.starterPrompts],
+  };
+}
+
 let store: StoreData = {
   sources: [],
   jobs: [],
   logs: [],
-  config: { ...DEFAULT_WIDGET_CONFIG, starterPrompts: [...DEFAULT_WIDGET_CONFIG.starterPrompts] },
+  config: sanitizeConfig(DEFAULT_WIDGET_CONFIG),
   siteMap: [],
 };
 
@@ -73,13 +89,7 @@ if (!isTestEnv) {
         fileSearchStoreName: typeof loaded.fileSearchStoreName === 'string' ? loaded.fileSearchStoreName : undefined,
         siteMap: Array.isArray(loaded.siteMap) ? loaded.siteMap : [],
         adminPasswordHash: typeof loaded.adminPasswordHash === 'string' ? loaded.adminPasswordHash : undefined,
-        config: {
-          ...DEFAULT_WIDGET_CONFIG,
-          ...loaded.config,
-          starterPrompts: Array.isArray(loaded.config?.starterPrompts)
-            ? loaded.config.starterPrompts
-            : [...DEFAULT_WIDGET_CONFIG.starterPrompts],
-        },
+        config: sanitizeConfig(loaded.config),
       };
     } catch {}
   }
@@ -128,15 +138,9 @@ export const db = {
     saveStore();
   },
   getConfig: () => store.config,
-  getPublicConfig: (): WidgetConfig => ({
-    ...DEFAULT_WIDGET_CONFIG,
-    ...store.config,
-    starterPrompts: Array.isArray(store.config?.starterPrompts)
-      ? [...store.config.starterPrompts]
-      : [...DEFAULT_WIDGET_CONFIG.starterPrompts],
-  }),
+  getPublicConfig: (): WidgetConfig => sanitizeConfig(store.config),
   updateConfig: (cfg: Partial<WidgetConfig>) => {
-    store.config = { ...DEFAULT_WIDGET_CONFIG, ...store.config, ...cfg };
+    store.config = sanitizeConfig({ ...store.config, ...cfg });
     saveStore();
   },
   getFileSearchStoreName: () => store.fileSearchStoreName,
@@ -163,6 +167,7 @@ export interface SessionState {
   pendingToolCalls?: any[];
   isAdmin?: boolean;
   adminSince?: string;
+  adminLastActiveAt?: string;
   lastScreenshot?: {
     mimeType: string;
     data: string;
@@ -185,6 +190,7 @@ export const sessionStore = {
       pendingToolCalls: undefined,
       isAdmin: false,
       adminSince: undefined,
+      adminLastActiveAt: undefined,
       lastScreenshot: undefined,
       history: undefined,
     });

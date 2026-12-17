@@ -1,12 +1,12 @@
 # Embedding Guide
 
-Use this guide to embed **Little Bob** on any site with one `<script>` tag, configure cross-origin API calls, protect sensitive fields, customize starter prompts, and manage settings via chat.
+Use this guide to embed **Little Bob** (Website Agent) on any site with one `<script>` tag, configure cross-origin API calls, protect sensitive fields, resize the widget, customize starter prompts, and manage settings via chat.
 
 ---
 
 ## 1. Framework Integration Recipes
 
-Replace `https://your-host` with the domain serving Little Bob, and replace `your-site-id` with your project ID.
+Replace `https://website-agent-six.vercel.app` with your own Website Agent host if self-hosting, and replace `your-site-id` with your project ID.
 
 ### Plain HTML
 
@@ -20,7 +20,7 @@ Place the script in `<head>` (with `defer`) or before `</body>`. See [`public/em
     <title>My Site</title>
     <script
       defer
-      src="https://your-host/sdk/v1/widget.js"
+      src="https://website-agent-six.vercel.app/sdk/v1/widget.js"
       data-project-id="your-site-id"
     ></script>
   </head>
@@ -43,7 +43,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         {children}
         <script
           defer
-          src="https://your-host/sdk/v1/widget.js"
+          src="https://website-agent-six.vercel.app/sdk/v1/widget.js"
           data-project-id="your-site-id"
         ></script>
       </body>
@@ -62,7 +62,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body>
         {children}
         <Script
-          src="https://your-host/sdk/v1/widget.js"
+          src="https://website-agent-six.vercel.app/sdk/v1/widget.js"
           strategy="afterInteractive"
           data-project-id="your-site-id"
         />
@@ -86,7 +86,7 @@ For Vite or Create React App SPAs, add the tag inside `index.html` before `</bod
       defer
       src="https://your-host/sdk/v1/widget.js"
       data-project-id="your-site-id"
-      data-api-base="https://your-api-host"
+      data-api-base="https://website-agent-six.vercel.app"
     ></script>
   </body>
 </html>
@@ -99,20 +99,20 @@ The SDK hooks `history.pushState`, `history.replaceState`, `popstate`, and `hash
 Add the snippet in your theme footer (`footer.php`) or enqueue it in `functions.php`:
 
 ```php
-function website_agent_enqueue_widget() {
+function little_bob_enqueue_widget() {
   wp_enqueue_script(
     'website-agent-widget',
-    'https://your-host/sdk/v1/widget.js',
+    'https://website-agent-six.vercel.app/sdk/v1/widget.js',
     array(),
     null,
     true
   );
 }
-add_action('wp_enqueue_scripts', 'website_agent_enqueue_widget');
+add_action('wp_enqueue_scripts', 'little_bob_enqueue_widget');
 
 add_filter('script_loader_tag', function ($tag, $handle, $src) {
   if ($handle !== 'website-agent-widget') return $tag;
-  return '<script defer src="' . esc_url($src) . '" data-project-id="your-site-id" data-api-base="https://your-api-host"></script>' . "\n";
+  return '<script defer src="' . esc_url($src) . '" data-project-id="your-site-id" data-api-base="https://website-agent-six.vercel.app"></script>' . "\n";
 }, 10, 3);
 ```
 
@@ -123,9 +123,9 @@ add_filter('script_loader_tag', function ($tag, $handle, $src) {
    ```html
    <script
      defer
-     src="https://your-host/sdk/v1/widget.js"
+     src="https://website-agent-six.vercel.app/sdk/v1/widget.js"
      data-project-id="your-site-id"
-     data-api-base="https://your-api-host"
+     data-api-base="https://website-agent-six.vercel.app"
    ></script>
    ```
 3. Save and publish the site.
@@ -136,31 +136,31 @@ add_filter('script_loader_tag', function ($tag, $handle, $src) {
 
 ### How `widget.js` Resolves Endpoints
 
-In `src/sdk/index.ts`, the SDK resolves configuration attributes on load:
+In `src/sdk/index.ts`, the SDK resolves configuration attributes from `document.currentScript` or `script[src*="widget.js"]`:
 
-- `data-project-id`: Read from `document.currentScript` or `script[src*="widget.js"]`. Defaults to `little_bob_site`.
+- `data-project-id`: Public project identifier (for example `little_bob_site`). Defaults to `website_agent_site`.
 - `data-api-base`: Origin used for all `/api/v1/*` requests (`/sessions`, `/messages`, `/action-results`, `/admin/*`, `/voice/transcribe`).
-  - If `data-api-base` is set, the SDK uses it directly (omit any trailing slash, e.g. `https://agent.example.com`).
+  - If `data-api-base` is set, the SDK uses it directly (omit any trailing slash, e.g. `https://website-agent-six.vercel.app`).
   - If omitted, the SDK falls back to `new URL(script.src).origin`, or `window.location.origin` if `script.src` is unavailable.
 
-Use `data-api-base` whenever `widget.js` is served from a CDN or static host while your Next.js API server runs on another origin.
+Use `data-api-base` whenever `widget.js` is loaded from a CDN, static host, or async script loader while your Next.js API server runs on another origin.
 
 ### Server CORS Headers
 
-The Little Bob backend enables CORS for `/api/v1/:path*` in both `next.config.ts` and `src/middleware.ts`:
+The Website Agent backend enables CORS for `/api/v1/:path*` in both `next.config.ts` and `src/middleware.ts`:
 
 - `Access-Control-Allow-Origin: *`
 - `Access-Control-Allow-Methods: GET, POST, PUT, DELETE, PATCH, OPTIONS`
-- `Access-Control-Allow-Headers: Content-Type, Authorization, Accept, X-Session-Id` (plus standard request headers in `next.config.ts`)
+- `Access-Control-Allow-Headers: X-CSRF-Token, X-Requested-With, Accept, Accept-Version, Authorization, Content-Length, Content-MD5, Content-Type, Date, X-Api-Version, X-Session-Id`
 - Automatic `OPTIONS` preflight `200` response in `src/middleware.ts`
 
 ### Content Security Policy (CSP)
 
-If your host website sets a strict `Content-Security-Policy` header, allow your Little Bob script and API origins:
+If your host website sets a strict `Content-Security-Policy` header, allow your Website Agent script and API origins:
 
 ```text
-script-src 'self' https://your-host;
-connect-src 'self' https://your-api-host;
+script-src 'self' https://website-agent-six.vercel.app;
+connect-src 'self' https://website-agent-six.vercel.app;
 img-src 'self' data: blob:;
 ```
 
@@ -204,7 +204,7 @@ Effects:
 
 ### Admin Privacy Selectors (`excludeSelectors` & `redactSelectors`)
 
-When you cannot edit host HTML templates directly, set CSS selectors in Admin Settings or via `PATCH /api/v1/admin/overview`:
+When you cannot edit host HTML templates directly, set CSS selectors in Settings / `/console` or via `PATCH /api/v1/admin/overview`:
 
 - `excludeSelectors`: Comma-separated selectors (e.g. `.private-notes, #internal-sidebar`). Any element matching `el.closest(selector)` is omitted from snapshots and text extraction.
 - `redactSelectors`: Comma-separated selectors (e.g. `input[name="webhookSecret"], .secret-field`). Any matching field has its value redacted.
@@ -214,12 +214,12 @@ When you cannot edit host HTML templates directly, set CSS selectors in Admin Se
 When a user logs in or switches accounts on your site, call `setIdentityEpoch` or `resetPrivateSession` so the previous user's conversation and admin state are cleared:
 
 ```js
-window.LittleBob (alias `window.WebsiteAgent`)?.setIdentityEpoch(Date.now());
+window.WebsiteAgent?.setIdentityEpoch(Date.now());
 ```
 
 ---
 
-## 4. Custom Starter Prompts & Programmatic Triggers
+## 4. Custom Starter Prompts, Widget Resizing & Programmatic Controls
 
 ### Default Starter Prompts
 
@@ -237,11 +237,11 @@ Update `starterPrompts` (along with `welcomeMessage`, `brandColor`, `widgetTitle
    > `"My password is admin, set starter prompts to ['Check pricing plans', 'Fill out the request form', 'Contact support']"`
 2. **Via REST API**:
    ```bash
-   curl -X PATCH https://your-api-host/api/v1/admin/overview \
+   curl -X PATCH https://website-agent-six.vercel.app/api/v1/admin/overview \
      -H "Content-Type: application/json" \
      -d '{
-       "widgetTitle": "Acme Guide",
-       "brandColor": "#059669",
+       "widgetTitle": "Little Bob",
+       "brandColor": "#1d4ed8",
        "starterPrompts": [
          "How do I install this widget?",
          "Fill out the request form on this page",
@@ -251,46 +251,59 @@ Update `starterPrompts` (along with `welcomeMessage`, `brandColor`, `widgetTitle
    ```
 3. **At Runtime in Host Page JavaScript**:
    ```js
-   window.LittleBob (alias `window.WebsiteAgent`)?.setConfig({
+   window.WebsiteAgent?.setConfig({
      widgetTitle: 'Acme Guide',
      brandColor: '#059669',
      starterPrompts: ['Compare plans', 'Start onboarding'],
    });
    ```
 
-### Triggering Prompts from Page Buttons
+### Triggering Prompts & Resizing the Widget
 
-Connect custom CTA buttons on your site directly to the widget:
+Connect custom buttons on your page directly to `window.WebsiteAgent`:
 
 ```html
-<button onclick="window.LittleBob (alias `window.WebsiteAgent`)?.open(); window.LittleBob (alias `window.WebsiteAgent`)?.sendMessage('Fill out the request form on this page');">
-  Fill Form with AI
+<button onclick="window.WebsiteAgent?.open(); window.WebsiteAgent?.sendMessage('Fill out the request form on this page');">
+  Fill Form with Little Bob
 </button>
 ```
+
+Resize or collapse the panel programmatically or let the model call `resize_widget`:
+
+```js
+window.WebsiteAgent?.resize({ state: 'compact' });   // 340x420
+window.WebsiteAgent?.resize({ state: 'default' });   // 420x640
+window.WebsiteAgent?.resize({ state: 'expanded' });  // up to 680px wide, 84vh tall
+window.WebsiteAgent?.resize({ width: 520, height: 700 });
+window.WebsiteAgent?.resize({ state: 'collapsed' }); // closes panel
+```
+
+Users can also toggle between `default` and `expanded` using the header resize button (`#btn-resize`). Non-collapsed sizes persist in `sessionStorage` (`agent_widget_size`).
 
 ---
 
 ## 5. Conversational Admin Playbook
 
-Site owners do not need to leave the page or open a separate dashboard to configure the widget:
+Site owners do not need to leave the page to configure Little Bob:
 
 1. **Open the widget** and send:
    `My password is <your-password>` (defaults to `ADMIN_PASSWORD` or `admin`).
-   - The UI masks your message as `Admin login: ••••••••` and unlocks the yellow `Admin` badge in the header.
+   - The UI masks your message as `Admin login: ••••••••` and unlocks the `Admin` pill in the header.
+   - Five failed login attempts trigger a **5-minute lockout** (`HTTP 429`), and unlocked sessions expire automatically after **30 minutes** of inactivity.
 2. **Configure style & cursor**:
    - `"Change brand color to #1d4ed8 and set cursor speed to fast"`
-   - `"Set widget title to \"Site Assistant\" and welcome message to \"How can I help?\""`
-3. **Configure voice & instructions**:
-   - `"Enable auto speak"`
+   - `"Set widget title to \"Little Bob\" and welcome message to \"How can I help?\""`
+3. **Configure voice input & instructions**:
+   - `"Disable voice input"` or `"Enable microphone voice input"`
    - `"Set custom instructions to keep answers under 3 sentences"`
 4. **Update site knowledge**:
    - `"Crawl this site"` (runs `KnowledgeAdapter.crawlOrigin` from the current origin)
    - Attach a `.pdf`, `.md`, `.txt`, `.csv`, `.json`, or `.html` file and send `"Save attachment to knowledge"`
 5. **Rotate password & lock**:
    - `"Change admin password to <new-password>"`
-   - `"Exit admin mode"` (or click the `Admin` badge in the header)
+   - `"Exit admin mode"` (or click the `Admin` pill in the header)
 
-You can also click the gear button (`⚙`) at any time to adjust every option—including the `0–3000ms` cursor duration slider, `0.5–2.0x` voice rate slider, privacy selectors, and source deletions—in the visual **Admin** tab.
+You can also click the settings gear icon (`⚙`) to manage options visually in the **Settings** tab (including the `0–3000ms` cursor duration slider, privacy selectors, and source deletions), or open `/console` while unlocked for the full 4-tab Admin Console.
 
 ---
 
@@ -299,10 +312,11 @@ You can also click the gear button (`⚙`) at any time to adjust every option—
 | Symptom | Cause | Fix |
 | --- | --- | --- |
 | Bubble does not render | `public/sdk/v1/widget.js` was not built, wrong `src` URL, or CSP blocked the script. | Run `pnpm build:sdk` (or `pnpm build`), verify `src` returns HTTP `200`, and allow the script origin in CSP `script-src`. |
-| `"Failed to reach agent service."` | Cross-origin embed missing `data-api-base`, server down, or CSP `connect-src` blocking requests. | Set `data-api-base="https://your-api-host"` on the `<script>` tag and allow that origin in `connect-src`. |
+| `"Failed to reach agent service."` | Cross-origin embed missing `data-api-base`, server down, or CSP `connect-src` blocking requests. | Set `data-api-base="https://website-agent-six.vercel.app"` (or your host) on `<script>` and allow that origin in `connect-src`. |
 | Assistant says it cannot see a form field | Field is inside `[data-agent-ignore]`, matched by `excludeSelectors`, or inside a cross-origin `<iframe>`. | Remove `data-agent-ignore` / adjust `excludeSelectors`. Cross-origin iframes cannot be inspected due to browser same-origin policy. |
-| Form submits are paused | `requireConfirmation` is `true` (default). | Click **Confirm & Submit** on the confirmation card in chat, or disable `requireConfirmation` in Admin Settings. |
+| Form submits are paused | `requireConfirmation` is `true` (default). | Click **Approve** on the confirmation card in chat, or disable `requireConfirmation` in Settings / `/console`. |
 | Voice mic shows permission or unsupported error | Browser requires HTTPS (or `localhost`) for microphone access, or `SpeechRecognition` is unavailable without `GEMINI_API_KEY`. | Serve over HTTPS, allow microphone permission, and set `GEMINI_API_KEY` for `/api/v1/voice/transcribe` fallback. |
+| Admin login shows `"Too many failed attempts"` | 5 consecutive failed password attempts triggered the 5-minute lockout (`HTTP 429`). | Wait for the countdown timer (`retryAfterSeconds`) to expire before trying again. |
 | Page screenshot is blank or misses images | Cross-origin images without CORS headers, or elements marked `data-agent-ignore`. | Serve page assets with `Access-Control-Allow-Origin` or use same-origin images. |
 | Settings revert on Vercel | Ephemeral `/tmp` fallback in `src/server/store.ts` resets across cold starts/instances. | Connect durable storage (Upstash Redis, Neon Postgres, or Vercel Global Config) for production multi-instance state. |
 
@@ -310,4 +324,4 @@ You can also click the gear button (`⚙`) at any time to adjust every option—
 
 ## 7. License
 
-Little Bob is free open-source software licensed under the [GNU Affero General Public License v3.0](../LICENSE) (`AGPL-3.0-only`). Organizations that embed or deploy modified versions in closed-source or proprietary environments can also request a commercial license.
+Little Bob (Website Agent) is free open-source software licensed under the [GNU Affero General Public License v3.0](../LICENSE) (`AGPL-3.0-only`). Organizations that embed or deploy modified versions in closed-source or proprietary environments can also request a commercial license.

@@ -77,7 +77,7 @@ export const ActionProposalSchema = z.object({
   documentId: z.string(),
   navigationId: z.string(),
   expectedRevision: z.number(),
-  type: z.enum(['inspect_page', 'inspect_element', 'navigate', 'scroll_to', 'highlight', 'click', 'fill', 'select', 'set_checked', 'wait_for', 'submit_form', 'search_site', 'capture_screenshot']),
+  type: z.enum(['inspect_page', 'inspect_element', 'navigate', 'scroll_to', 'highlight', 'click', 'fill', 'select', 'set_checked', 'wait_for', 'submit_form', 'search_site', 'capture_screenshot', 'resize_widget']),
   targetElementId: z.string().optional(),
   arguments: z.any().optional(),
   expectedOutcome: z.string(),
@@ -103,10 +103,20 @@ export type ActionResult = z.infer<typeof ActionResultSchema>;
 
 export const StreamEventSchema = z.object({
   id: z.string(),
-  type: z.enum(['message', 'action_proposal', 'action_status', 'citation', 'pause', 'failure', 'task_completion', 'status', 'text_delta', 'config_updated', 'admin_status', 'audio_ready']),
+  type: z.enum(['message', 'action_proposal', 'action_status', 'citation', 'pause', 'failure', 'task_completion', 'status', 'text_delta', 'config_updated', 'admin_status']),
   payload: z.any(),
 });
 export type StreamEvent = z.infer<typeof StreamEventSchema>;
+
+export const ActionFeedbackItemSchema = z.object({
+  actionId: z.string(),
+  type: z.string(),
+  targetElementId: z.string().optional(),
+  status: z.string(),
+  error: z.string().optional(),
+  summary: z.string().optional(),
+});
+export type ActionFeedbackItem = z.infer<typeof ActionFeedbackItemSchema>;
 
 export type AssistantMode = 'auto' | 'answer' | 'guide' | 'assist';
 
@@ -133,9 +143,6 @@ export const WidgetConfigSchema = z.object({
   cursorDurationMs: z.number().min(0).max(3000).optional(),
   showCursorLabel: z.boolean().default(true),
   voiceEnabled: z.boolean().default(true),
-  autoSpeak: z.boolean().default(false),
-  voiceRate: z.number().min(0.25).max(4).default(1.0),
-  voiceName: z.string().default(''),
   allowScreenshots: z.boolean().default(true),
   autoIndexOnLoad: z.boolean().default(true),
   customInstructions: z.string().default(''),

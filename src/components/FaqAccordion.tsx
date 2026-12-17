@@ -19,7 +19,7 @@ const ITEMS = [
   },
   {
     q: 'What is Admin Mode?',
-    a: 'Type your admin password in the chat to unlock it. Then tell the assistant what to change: pointer speed, brand colour, title, voice, custom instructions, or re-reading your site. A settings tab inside the widget gives you the same controls with buttons.',
+    a: 'Type your admin password in the chat to unlock it. Then tell the assistant what to change: pointer speed, brand colour, title, microphone input, custom instructions, or re-reading your site. A settings tab inside the widget gives you the same controls with buttons.',
   },
   {
     q: 'What does the assistant see, and how do I hide things?',

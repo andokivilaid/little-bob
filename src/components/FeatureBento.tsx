@@ -166,7 +166,7 @@ function AdminCard() {
     <Card className="p-4 sm:p-6 lg:col-span-5" delay={0.04}>
       <Copy
         title="Set it up by talking to it"
-        body="Type your admin password in the chat. Then change the pointer speed, colours, title, voice and instructions in plain words."
+        body="Type your admin password in the chat. Then change the pointer speed, colours, title, microphone input and instructions in plain words."
       />
       <div className="mt-6 flex-1 rounded-[12px] border border-[#E4E6EB] bg-[#FAF9F7] p-3.5" aria-hidden="true" data-agent-ignore>
         <div className="min-h-[132px] space-y-2.5">
@@ -247,8 +247,8 @@ function VoiceCard() {
     <Card className="p-4 sm:p-6 lg:col-span-12" delay={0.04}>
       <div className="grid gap-8 md:grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)] md:items-center">
         <Copy
-          title="Listens, speaks and takes files"
-          body="Visitors can talk instead of type and hear the answer read aloud. They can drop a file into the chat or paste a screenshot."
+          title="Listens and takes files"
+          body="Visitors can ask with their voice through the microphone instead of typing. They can also drop a file into the chat or paste a screenshot."
         />
         <div className="grid gap-3 sm:grid-cols-3" aria-hidden="true" data-agent-ignore>
           <div className="flex items-center gap-3 rounded-[12px] border border-[#E4E6EB] bg-[#FAF9F7] px-3.5 py-3">

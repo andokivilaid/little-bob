@@ -1,9 +1,11 @@
-import { WidgetUI } from './ui';
+import { WidgetUI, AdminAuthResponse } from './ui';
 import { collectSnapshot, resetNavigation, setConfig as setCollectorConfig, getElementById } from './collector';
-import { executeAction, setCursor } from './executor';
+import { executeAction, setCursor, setWidgetResizeHandler } from './executor';
 import { AssistantCursor } from './cursor';
 import { capturePageScreenshot } from './screenshot';
-import { AssistantMode, AttachmentPayload } from '../shared/contracts';
+import { ActionFeedbackItem, AssistantMode, AttachmentPayload } from '../shared/contracts';
+
+const MAX_LOOP_TURNS = 6;
 
 function redactAdminLoginMessage(text: string): string {
   const loginPatterns = [
@@ -17,6 +19,17 @@ function redactAdminLoginMessage(text: string): string {
     }
   }
   return text;
+}
+
+interface ProcessedActionOutcome {
+  actionId: string;
+  type: string;
+  targetElementId?: string;
+  status: string;
+  error?: string;
+  summary?: string;
+  screenshot?: { mimeType: string; data: string; width: number; height: number };
+  willNavigate: boolean;
 }
 
 if ((window as any).__WEBSITE_AGENT_MOUNTED__) {
@@ -38,9 +51,7 @@ if ((window as any).__WEBSITE_AGENT_MOUNTED__) {
       const script =
         (document.currentScript as HTMLScriptElement | null) ||
         (document.querySelector('script[src*="widget.js"]') as HTMLScriptElement | null);
-      this.projectId =
-        script?.getAttribute('data-project-id') ||
-        'little_bob_site';
+      this.projectId = script?.getAttribute('data-project-id') || 'website_agent_site';
 
       const scriptSrc = script?.src;
       this.apiBase =
@@ -59,6 +70,7 @@ if ((window as any).__WEBSITE_AGENT_MOUNTED__) {
         this.apiBase
       );
 
+      setWidgetResizeHandler(args => this.ui.setWidgetSize(args));
       this.ui.stopGeneration = () => this.stopGeneration();
 
       this.ui.onScreenshotRequest = async () => {
@@ -77,7 +89,7 @@ if ((window as any).__WEBSITE_AGENT_MOUNTED__) {
         }
       };
 
-      this.ui.onAdminAuth = async (action, password) => {
+      this.ui.onAdminAuth = async (action, password): Promise<AdminAuthResponse> => {
         if (!this.sessionId) await this.initSession();
         try {
           const res = await fetch(`${this.apiBase}/api/v1/admin/auth`, {
@@ -89,11 +101,16 @@ if ((window as any).__WEBSITE_AGENT_MOUNTED__) {
               password,
             }),
           });
-          if (!res.ok) return false;
           const data = await res.json();
-          return Boolean(data.authenticated);
+          return {
+            authenticated: Boolean(data?.authenticated),
+            error: data?.error,
+            locked: Boolean(data?.locked),
+            retryAfterSeconds: data?.retryAfterSeconds,
+            remainingAttempts: data?.remainingAttempts,
+          };
         } catch {
-          return false;
+          return { authenticated: false, error: 'Network error. Please try again.' };
         }
       };
 
@@ -179,6 +196,10 @@ if ((window as any).__WEBSITE_AGENT_MOUNTED__) {
 
     public setConfig(cfg: any) {
       this.applyLiveConfig(cfg);
+    }
+
+    public resize(opts: { state?: 'compact' | 'default' | 'expanded' | 'collapsed' | 'open'; width?: number; height?: number }) {
+      this.ui.setWidgetSize(opts);
     }
 
     private setupObservers() {
@@ -323,8 +344,8 @@ if ((window as any).__WEBSITE_AGENT_MOUNTED__) {
       this.handleSendMessage(text, false, attachments);
     }
 
-    private async handleModeChange(mode: AssistantMode) {
-      // mode is updated
+    private async handleModeChange(_mode: AssistantMode) {
+      // mode is tracked on this.ui.mode
     }
 
     private async resumePendingTask() {
@@ -347,15 +368,27 @@ if ((window as any).__WEBSITE_AGENT_MOUNTED__) {
       message: string,
       isResume = false,
       attachments?: AttachmentPayload[],
-      extraBody?: { screenshot?: { mimeType: string; data: string; width: number; height: number }; actionFeedback?: string }
+      extraBody?: {
+        screenshot?: { mimeType: string; data: string; width: number; height: number };
+        actionFeedback?: ActionFeedbackItem[] | string;
+        loopDepth?: number;
+      }
     ) {
       if (!this.sessionId) await this.initSession();
+      const loopDepth = extraBody?.loopDepth ?? 0;
+
       if (!isResume && !extraBody) {
         const safePending = redactAdminLoginMessage(message);
         if (safePending === message) {
           sessionStorage.setItem('agent_pending_task', message);
         }
       }
+
+      const executedActions: ActionFeedbackItem[] = [];
+      let capturedScreenshot: { mimeType: string; data: string; width: number; height: number } | undefined = undefined;
+      let navigated = false;
+      let userInterrupted = false;
+      let aborted = false;
 
       try {
         const snapshot = this.getSnapshot();
@@ -397,7 +430,6 @@ if ((window as any).__WEBSITE_AGENT_MOUNTED__) {
           const reader = res.body.getReader();
           const decoder = new TextDecoder();
           let buffer = '';
-          let navigated = false;
           let currentMessageId = '';
           let currentText = '';
           let lastCitations: any[] = [];
@@ -447,29 +479,22 @@ if ((window as any).__WEBSITE_AGENT_MOUNTED__) {
                   }
                 } else if (eventType === 'action_proposal') {
                   this.ui.clearStatus();
-                  let willNavigate = payload.type === 'navigate';
-                  if (payload.type === 'click' && payload.targetElementId) {
-                    const el = getElementById(payload.targetElementId);
-                    if (el && (el.tagName === 'A' || el.closest('a'))) {
-                      willNavigate = true;
-                    }
-                  }
-                  if (willNavigate) {
-                    sessionStorage.setItem('agent_pending_task', message);
-                    sessionStorage.setItem('agent_panel_open', 'true');
-                    navigated = true;
-                  }
-                  await this.processAction(payload, message);
+                  const outcome = await this.processAction(payload, message);
+                  if (outcome.willNavigate) navigated = true;
+                  if (outcome.status === 'user_interrupted') userInterrupted = true;
+                  if (outcome.screenshot) capturedScreenshot = outcome.screenshot;
+                  executedActions.push({
+                    actionId: outcome.actionId,
+                    type: outcome.type,
+                    targetElementId: outcome.targetElementId,
+                    status: outcome.status,
+                    error: outcome.error,
+                    summary: outcome.summary,
+                  });
                 } else if (eventType === 'task_completion') {
-                  if (!navigated) {
-                    sessionStorage.removeItem('agent_pending_task');
-                  }
                   this.ui.endStreamingMessage(currentMessageId);
                   if (currentText) {
                     this.persistMessage('Agent', currentText, 'agent');
-                    if (this.config.autoSpeak) {
-                      this.ui.speakText(currentText);
-                    }
                   }
                   currentMessageId = '';
                   currentText = '';
@@ -493,8 +518,6 @@ if ((window as any).__WEBSITE_AGENT_MOUNTED__) {
                   if (eventType === 'text_delta') {
                     currentText += payload.delta;
                     if (currentMessageId) this.ui.updateStreamingMessage(currentMessageId, currentText, lastCitations);
-                  } else if (eventType === 'task_completion') {
-                    if (!navigated) sessionStorage.removeItem('agent_pending_task');
                   } else if (eventType === 'config_updated') {
                     this.applyLiveConfig(payload.config || payload);
                   } else if (eventType === 'admin_status') {
@@ -509,15 +532,13 @@ if ((window as any).__WEBSITE_AGENT_MOUNTED__) {
             if (currentText) {
               if (currentMessageId) this.ui.endStreamingMessage(currentMessageId);
               this.persistMessage('Agent', currentText, 'agent');
-              if (this.config.autoSpeak) {
-                this.ui.speakText(currentText);
-              }
               currentMessageId = '';
               currentText = '';
               lastCitations = [];
             }
           } catch (err: any) {
             if (err.name === 'AbortError') {
+              aborted = true;
               this.ui.appendMessage('System', 'Stopped.', 'system');
             } else {
               throw err;
@@ -528,7 +549,25 @@ if ((window as any).__WEBSITE_AGENT_MOUNTED__) {
           }
         } else {
           const data = await res.json();
-          await this.processEvents(data.events, message);
+          const evResult = await this.processEvents(data.events, message);
+          executedActions.push(...evResult.executedActions);
+          if (evResult.navigated) navigated = true;
+          if (evResult.userInterrupted) userInterrupted = true;
+          if (evResult.capturedScreenshot) capturedScreenshot = evResult.capturedScreenshot;
+        }
+
+        if (!aborted && !navigated && !userInterrupted && executedActions.length > 0 && loopDepth < MAX_LOOP_TURNS) {
+          await new Promise(r => setTimeout(r, 120));
+          await this.handleSendMessage(message, true, undefined, {
+            screenshot: capturedScreenshot,
+            actionFeedback: executedActions,
+            loopDepth: loopDepth + 1,
+          });
+          return;
+        }
+
+        if (!navigated) {
+          sessionStorage.removeItem('agent_pending_task');
         }
       } catch (err: any) {
         if (err.name !== 'AbortError') {
@@ -544,7 +583,7 @@ if ((window as any).__WEBSITE_AGENT_MOUNTED__) {
       }
     }
 
-    private async processAction(payload: any, originalMessage: string) {
+    private async processAction(payload: any, originalMessage: string): Promise<ProcessedActionOutcome> {
       payload.requiresConfirmation = payload.type === 'submit_form' && this.config.requireConfirmation !== false;
 
       let willNavigate = payload.type === 'navigate';
@@ -583,20 +622,37 @@ if ((window as any).__WEBSITE_AGENT_MOUNTED__) {
           kind: 'screenshot',
         };
         this.ui.appendMessage('You', 'Captured page screenshot', 'user', [att]);
-        await this.handleSendMessage(
-          'Here is the captured screenshot of the current page.',
-          true,
-          undefined,
-          {
-            screenshot: result.screenshot,
-            actionFeedback: 'Here is the captured screenshot of the current page.',
-          }
-        );
       }
+
+      return {
+        actionId: payload.actionId,
+        type: payload.type,
+        targetElementId: payload.targetElementId,
+        status: result.status,
+        error: result.error,
+        summary: payload.summary,
+        screenshot: result.screenshot,
+        willNavigate,
+      };
     }
 
-    private async processEvents(events: any[], originalMessage: string) {
-      if (!events || !events.length) return;
+    private async processEvents(
+      events: any[],
+      originalMessage: string
+    ): Promise<{
+      executedActions: ActionFeedbackItem[];
+      navigated: boolean;
+      userInterrupted: boolean;
+      capturedScreenshot?: { mimeType: string; data: string; width: number; height: number };
+    }> {
+      const executedActions: ActionFeedbackItem[] = [];
+      let navigated = false;
+      let userInterrupted = false;
+      let capturedScreenshot: { mimeType: string; data: string; width: number; height: number } | undefined = undefined;
+
+      if (!events || !events.length) {
+        return { executedActions, navigated, userInterrupted };
+      }
 
       for (const ev of events) {
         if (ev.type === 'config_updated') {
@@ -616,40 +672,26 @@ if ((window as any).__WEBSITE_AGENT_MOUNTED__) {
         this.persistMessage('Agent', formatted || msgText, 'agent');
       }
 
-      let navigated = false;
-      if (
-        events.some(
-          e =>
-            e.type === 'action_proposal' &&
-            (e.payload.type === 'navigate' ||
-              (e.payload.type === 'click' &&
-                (() => {
-                  const el = getElementById(e.payload.targetElementId);
-                  return el && (el.tagName === 'A' || el.closest('a'));
-                })()))
-        )
-      ) {
-        navigated = true;
-      }
-
       for (const ev of events) {
         if (ev.type === 'action_proposal') {
-          await this.processAction(ev.payload, originalMessage);
-        } else if (ev.type === 'task_completion') {
-          if (!navigated) sessionStorage.removeItem('agent_pending_task');
-          if (this.config.autoSpeak && msgEvent?.payload?.text) {
-            this.ui.speakText(msgEvent.payload.text);
-          }
+          const outcome = await this.processAction(ev.payload, originalMessage);
+          if (outcome.willNavigate) navigated = true;
+          if (outcome.status === 'user_interrupted') userInterrupted = true;
+          if (outcome.screenshot) capturedScreenshot = outcome.screenshot;
+          executedActions.push({
+            actionId: outcome.actionId,
+            type: outcome.type,
+            targetElementId: outcome.targetElementId,
+            status: outcome.status,
+            error: outcome.error,
+            summary: outcome.summary,
+          });
         }
       }
 
-      if (!navigated) {
-        sessionStorage.removeItem('agent_pending_task');
-      }
+      return { executedActions, navigated, userInterrupted, capturedScreenshot };
     }
   }
 
-  const instance = new WebsiteAgentSDK();
-  (window as any).LittleBob = instance;
-  (window as any).WebsiteAgent = instance;
+  (window as any).WebsiteAgent = new WebsiteAgentSDK();
 }

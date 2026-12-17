@@ -2,9 +2,9 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { KnowledgeAdapter } from '../src/server/adapters/knowledge';
 import { ModelAdapter } from '../src/server/adapters/model';
 import { db, sessionStore } from '../src/server/store';
+import { clearAdminLockouts } from '../src/server/adminAuth';
 import { POST as messagesPost } from '../src/app/api/v1/messages/route';
 import { POST as actionResultsPost } from '../src/app/api/v1/action-results/route';
-import { POST as voiceSpeakPost } from '../src/app/api/v1/voice/speak/route';
 import { POST as voiceTranscribePost } from '../src/app/api/v1/voice/transcribe/route';
 import { DEFAULT_WIDGET_CONFIG } from '../src/shared/contracts';
 
@@ -12,6 +12,7 @@ describe('Wave 2B: Agent, Conversational Admin, Vision & Voice API', () => {
   const sessionId = 'wave2b-test-session';
 
   beforeEach(() => {
+    clearAdminLockouts();
     sessionStore.reset(sessionId);
     db.updateConfig({ ...DEFAULT_WIDGET_CONFIG });
   });
@@ -44,7 +45,11 @@ describe('Wave 2B: Agent, Conversational Admin, Vision & Voice API', () => {
 
       expect(sessionStore.get(sessionId).isAdmin).toBe(false);
       const statusEv = events.find((e) => e.type === 'admin_status');
-      expect(statusEv?.payload).toEqual({ isAdmin: false });
+      expect(statusEv?.payload).toMatchObject({
+        isAdmin: false,
+        locked: false,
+        remainingAttempts: 4,
+      });
       const msgEv = events.find((e) => e.type === 'message');
       expect(msgEv?.payload.text).toContain('Incorrect admin password');
     });
@@ -104,6 +109,91 @@ describe('Wave 2B: Agent, Conversational Admin, Vision & Voice API', () => {
       expect(events.find((e) => e.type === 'message')?.payload.text).toContain(
         'Admin access is required'
       );
+    });
+
+    it('locks out conversational admin login after 5 failed attempts even with correct password on 6th', async () => {
+      const model = new ModelAdapter(new KnowledgeAdapter('http://localhost:3000'));
+      for (let i = 0; i < 5; i++) {
+        const failEvents = await model.generateResponse(
+          `my password is wrong-${i}`,
+          'auto',
+          { path: '/' } as any,
+          sessionId
+        );
+        expect(sessionStore.get(sessionId).isAdmin).toBe(false);
+        expect(failEvents.find((e) => e.type === 'admin_status')?.payload.isAdmin).toBe(false);
+      }
+
+      const sixthEvents = await model.generateResponse(
+        'my password is admin',
+        'auto',
+        { path: '/' } as any,
+        sessionId
+      );
+      expect(sessionStore.get(sessionId).isAdmin).toBe(false);
+      const statusEv = sixthEvents.find((e) => e.type === 'admin_status');
+      expect(statusEv?.payload.locked).toBe(true);
+      expect(sixthEvents.find((e) => e.type === 'message')?.payload.text).toContain('locked');
+    });
+  });
+
+  describe('Widget Resize & Continuation Turns', () => {
+    it('proposes resize_widget for expand widget and compact widget requests', async () => {
+      const model = new ModelAdapter(new KnowledgeAdapter('http://localhost:3000'));
+
+      const expandEvents = await model.generateResponse(
+        'please expand widget',
+        'auto',
+        { path: '/' } as any,
+        sessionId
+      );
+      const expandProposal = expandEvents.find((e) => e.type === 'action_proposal');
+      expect(expandProposal?.payload.type).toBe('resize_widget');
+      expect(expandProposal?.payload.arguments.state).toBe('expanded');
+
+      const compactEvents = await model.generateResponse(
+        'compact widget so I can see the form',
+        'auto',
+        { path: '/' } as any,
+        sessionId
+      );
+      const compactProposal = compactEvents.find((e) => e.type === 'action_proposal');
+      expect(compactProposal?.payload.type).toBe('resize_widget');
+      expect(compactProposal?.payload.arguments.state).toBe('compact');
+    });
+
+    it('concludes cleanly on continuation turn with structured actionFeedback without duplicate actions', async () => {
+      const model = new ModelAdapter(new KnowledgeAdapter('http://localhost:3000'));
+
+      const events = await model.generateResponse(
+        'Fill out the quote form for Anna',
+        'assist',
+        { path: '/quote', elements: [] } as any,
+        sessionId,
+        {
+          actionFeedback: [
+            {
+              actionId: 'act_1',
+              type: 'fill',
+              targetElementId: 'fullName',
+              status: 'success',
+              summary: 'Fill Full Name',
+            },
+            {
+              actionId: 'act_2',
+              type: 'select',
+              targetElementId: 'destination',
+              status: 'success',
+              summary: 'Select Destination',
+            },
+          ],
+        }
+      );
+
+      expect(events.filter((e) => e.type === 'action_proposal')).toHaveLength(0);
+      const msgEv = events.find((e) => e.type === 'message');
+      expect(msgEv?.payload.text).toContain('Completed requested actions');
+      expect(msgEv?.payload.text).toContain('fill (fullName): success');
     });
   });
 
@@ -212,27 +302,6 @@ describe('Wave 2B: Agent, Conversational Admin, Vision & Voice API', () => {
   });
 
   describe('Voice API Routes', () => {
-    it('strips markdown/HTML and caps text in /api/v1/voice/speak', async () => {
-      const longMarkdown =
-        '## Hello **World**\nVisit [Docs](https://example.com) and <b>check</b> `' +
-        'a'.repeat(1600) +
-        '`';
-      const req = new Request('http://localhost:3000/api/v1/voice/speak', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ text: longMarkdown, voiceName: 'Samantha', rate: 1.25 }),
-      });
-      const res = await voiceSpeakPost(req);
-      expect(res.status).toBe(200);
-      const data = await res.json();
-      expect(data.mode).toBe('browser_tts');
-      expect(data.voiceName).toBe('Samantha');
-      expect(data.rate).toBe(1.25);
-      expect(data.cleanText.startsWith('Hello World Visit Docs and check')).toBe(true);
-      expect(data.cleanText).not.toContain('<b>');
-      expect(data.cleanText.length).toBeLessThanOrEqual(1500);
-    });
-
     it('returns web_speech fallback in test mode for /api/v1/voice/transcribe', async () => {
       const req = new Request('http://localhost:3000/api/v1/voice/transcribe', {
         method: 'POST',

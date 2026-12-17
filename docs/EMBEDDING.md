@@ -6,7 +6,7 @@ Use this guide to embed **Little Bob** (Website Agent) on any site with one `<sc
 
 ## 1. Framework Integration Recipes
 
-Replace `https://website-agent-six.vercel.app` with your own Website Agent host if self-hosting, and replace `your-site-id` with your project ID.
+Replace `https://little-bob-andok.vercel.app` with your own Little Bob host if self-hosting, and replace `your-site-id` with your project ID.
 
 ### Plain HTML
 
@@ -20,7 +20,7 @@ Place the script in `<head>` (with `defer`) or before `</body>`. See [`public/em
     <title>My Site</title>
     <script
       defer
-      src="https://website-agent-six.vercel.app/sdk/v1/widget.js"
+      src="https://little-bob-andok.vercel.app/sdk/v1/widget.js"
       data-project-id="your-site-id"
     ></script>
   </head>
@@ -43,7 +43,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         {children}
         <script
           defer
-          src="https://website-agent-six.vercel.app/sdk/v1/widget.js"
+          src="https://little-bob-andok.vercel.app/sdk/v1/widget.js"
           data-project-id="your-site-id"
         ></script>
       </body>
@@ -62,7 +62,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body>
         {children}
         <Script
-          src="https://website-agent-six.vercel.app/sdk/v1/widget.js"
+          src="https://little-bob-andok.vercel.app/sdk/v1/widget.js"
           strategy="afterInteractive"
           data-project-id="your-site-id"
         />
@@ -86,7 +86,7 @@ For Vite or Create React App SPAs, add the tag inside `index.html` before `</bod
       defer
       src="https://your-host/sdk/v1/widget.js"
       data-project-id="your-site-id"
-      data-api-base="https://website-agent-six.vercel.app"
+      data-api-base="https://little-bob-andok.vercel.app"
     ></script>
   </body>
 </html>
@@ -102,7 +102,7 @@ Add the snippet in your theme footer (`footer.php`) or enqueue it in `functions.
 function little_bob_enqueue_widget() {
   wp_enqueue_script(
     'website-agent-widget',
-    'https://website-agent-six.vercel.app/sdk/v1/widget.js',
+    'https://little-bob-andok.vercel.app/sdk/v1/widget.js',
     array(),
     null,
     true
@@ -112,7 +112,7 @@ add_action('wp_enqueue_scripts', 'little_bob_enqueue_widget');
 
 add_filter('script_loader_tag', function ($tag, $handle, $src) {
   if ($handle !== 'website-agent-widget') return $tag;
-  return '<script defer src="' . esc_url($src) . '" data-project-id="your-site-id" data-api-base="https://website-agent-six.vercel.app"></script>' . "\n";
+  return '<script defer src="' . esc_url($src) . '" data-project-id="your-site-id" data-api-base="https://little-bob-andok.vercel.app"></script>' . "\n";
 }, 10, 3);
 ```
 
@@ -123,9 +123,9 @@ add_filter('script_loader_tag', function ($tag, $handle, $src) {
    ```html
    <script
      defer
-     src="https://website-agent-six.vercel.app/sdk/v1/widget.js"
+     src="https://little-bob-andok.vercel.app/sdk/v1/widget.js"
      data-project-id="your-site-id"
-     data-api-base="https://website-agent-six.vercel.app"
+     data-api-base="https://little-bob-andok.vercel.app"
    ></script>
    ```
 3. Save and publish the site.
@@ -140,14 +140,14 @@ In `src/sdk/index.ts`, the SDK resolves configuration attributes from `document.
 
 - `data-project-id`: Public project identifier (for example `little_bob_site`). Defaults to `website_agent_site`.
 - `data-api-base`: Origin used for all `/api/v1/*` requests (`/sessions`, `/messages`, `/action-results`, `/admin/*`, `/voice/transcribe`).
-  - If `data-api-base` is set, the SDK uses it directly (omit any trailing slash, e.g. `https://website-agent-six.vercel.app`).
+  - If `data-api-base` is set, the SDK uses it directly (omit any trailing slash, e.g. `https://little-bob-andok.vercel.app`).
   - If omitted, the SDK falls back to `new URL(script.src).origin`, or `window.location.origin` if `script.src` is unavailable.
 
 Use `data-api-base` whenever `widget.js` is loaded from a CDN, static host, or async script loader while your Next.js API server runs on another origin.
 
 ### Server CORS Headers
 
-The Website Agent backend enables CORS for `/api/v1/:path*` in both `next.config.ts` and `src/middleware.ts`:
+The Little Bob backend enables CORS for `/api/v1/:path*` in both `next.config.ts` and `src/middleware.ts`:
 
 - `Access-Control-Allow-Origin: *`
 - `Access-Control-Allow-Methods: GET, POST, PUT, DELETE, PATCH, OPTIONS`
@@ -156,11 +156,11 @@ The Website Agent backend enables CORS for `/api/v1/:path*` in both `next.config
 
 ### Content Security Policy (CSP)
 
-If your host website sets a strict `Content-Security-Policy` header, allow your Website Agent script and API origins:
+If your host website sets a strict `Content-Security-Policy` header, allow your Little Bob script and API origins:
 
 ```text
-script-src 'self' https://website-agent-six.vercel.app;
-connect-src 'self' https://website-agent-six.vercel.app;
+script-src 'self' https://little-bob-andok.vercel.app;
+connect-src 'self' https://little-bob-andok.vercel.app;
 img-src 'self' data: blob:;
 ```
 
@@ -237,7 +237,7 @@ Update `starterPrompts` (along with `welcomeMessage`, `brandColor`, `widgetTitle
    > `"My password is admin, set starter prompts to ['Check pricing plans', 'Fill out the request form', 'Contact support']"`
 2. **Via REST API**:
    ```bash
-   curl -X PATCH https://website-agent-six.vercel.app/api/v1/admin/overview \
+   curl -X PATCH https://little-bob-andok.vercel.app/api/v1/admin/overview \
      -H "Content-Type: application/json" \
      -d '{
        "widgetTitle": "Little Bob",
@@ -312,7 +312,7 @@ You can also click the settings gear icon (`⚙`) to manage options visually in 
 | Symptom | Cause | Fix |
 | --- | --- | --- |
 | Bubble does not render | `public/sdk/v1/widget.js` was not built, wrong `src` URL, or CSP blocked the script. | Run `pnpm build:sdk` (or `pnpm build`), verify `src` returns HTTP `200`, and allow the script origin in CSP `script-src`. |
-| `"Failed to reach agent service."` | Cross-origin embed missing `data-api-base`, server down, or CSP `connect-src` blocking requests. | Set `data-api-base="https://website-agent-six.vercel.app"` (or your host) on `<script>` and allow that origin in `connect-src`. |
+| `"Failed to reach agent service."` | Cross-origin embed missing `data-api-base`, server down, or CSP `connect-src` blocking requests. | Set `data-api-base="https://little-bob-andok.vercel.app"` (or your host) on `<script>` and allow that origin in `connect-src`. |
 | Assistant says it cannot see a form field | Field is inside `[data-agent-ignore]`, matched by `excludeSelectors`, or inside a cross-origin `<iframe>`. | Remove `data-agent-ignore` / adjust `excludeSelectors`. Cross-origin iframes cannot be inspected due to browser same-origin policy. |
 | Form submits are paused | `requireConfirmation` is `true` (default). | Click **Approve** on the confirmation card in chat, or disable `requireConfirmation` in Settings / `/console`. |
 | Voice mic shows permission or unsupported error | Browser requires HTTPS (or `localhost`) for microphone access, or `SpeechRecognition` is unavailable without `GEMINI_API_KEY`. | Serve over HTTPS, allow microphone permission, and set `GEMINI_API_KEY` for `/api/v1/voice/transcribe` fallback. |

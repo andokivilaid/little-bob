@@ -2,7 +2,7 @@
 
 **Little Bob** (Website Agent) is an embeddable AI assistant widget that runs inside an isolated Shadow DOM container (`#website-agent-widget`) on any website. You add one `<script>` tag to give visitors a live assistant that understands the current page, answers questions from indexed site knowledge, and completes browser workflows visibly.
 
-- Live site: [https://website-agent-six.vercel.app](https://website-agent-six.vercel.app)
+- Live site: [https://little-bob-andok.vercel.app](https://little-bob-andok.vercel.app)
 
 ## Key Capabilities
 
@@ -23,12 +23,12 @@ Add this single line to your HTML `<head>` or shared layout template:
 ```html
 <script
   defer
-  src="https://website-agent-six.vercel.app/sdk/v1/widget.js"
+  src="https://little-bob-andok.vercel.app/sdk/v1/widget.js"
   data-project-id="your-site-id"
 ></script>
 ```
 
-When you self-host Website Agent, replace `https://website-agent-six.vercel.app` with your host origin. For **cross-origin embeds** (when your website runs on a different domain from the API server), include `data-api-base`:
+When you self-host Little Bob, replace `https://little-bob-andok.vercel.app` with your host origin. For **cross-origin embeds** (when your website runs on a different domain from the API server), include `data-api-base`:
 
 ```html
 <script
@@ -188,7 +188,7 @@ When `widget.js` loads, it exposes `window.WebsiteAgent`:
 
 ## Vercel & Production Deployment Notes
 
-`src/server/store.ts` supports read-only serverless runtimes such as Vercel (for example `https://website-agent-six.vercel.app`):
+`src/server/store.ts` supports read-only serverless runtimes such as Vercel (for example `https://little-bob-andok.vercel.app`):
 
 - In test runs (`NODE_ENV === 'test' || !!process.env.VITEST`), disk reads and writes are skipped.
 - In production/non-test runs, `store.ts` loads initial seed data from `.data/store.json` if present. When `process.env.VERCEL` is set or `.data/` is not writable, writes automatically fall back to `os.tmpdir()/website-agent-data/store.json` wrapped in `try/catch` guards so read-only filesystems never crash API routes.

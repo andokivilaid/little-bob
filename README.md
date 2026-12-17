@@ -7,8 +7,10 @@
 ## Key Capabilities
 
 - **Shadow DOM Widget (`public/sdk/v1/widget.js`)**: Installs with one script tag and isolates widget styles from host CSS inside `#website-agent-widget`.
-- **Dynamic Widget Resizing**: Switches between `compact` (`340×420`), `default` (`420×640`), `expanded`, `collapsed`, or custom pixel dimensions (`300–760 × 340–860`) via the header resize button (`#btn-resize`), the `resize_widget` model tool, or `WebsiteAgent.resize(...)`.
-- **Continuous Multi-Step Browser Automation**: Collects sanitized DOM snapshots (`src/sdk/collector.ts`), navigates across routes, and highlights, clicks, selects, checks, and fills forms—including React controlled inputs—with a configurable animated cursor (`instant`, `fast`, `normal`, `slow`, or `0–3000ms` duration). After actions run, the SDK sends automatic `actionFeedback` continuation turns (up to 6 turns) with fresh page snapshots until all requested steps finish.
+- **Automatic Intent Routing & Live Page Tracking**: Infers visitor intent directly from every prompt (Q&A retrieval, guidance, same-page `#hash` scrolling, cross-page navigation, or form actions)—with no manual mode dropdown in the chat UI. Continuously tracks `currentPage` (`url`, `path`, `hash`, `title`, `headings`) and `pageTrail` across SPA and full-page navigation, displays a live `Viewing <path>` context pill in the widget header, and resumes cross-page tasks via structured `nav_resume` feedback.
+- **Full Widget Window & Bubble Control**: Opens, closes to the bubble, reopens (immediately or after a `300–15000ms` delay), compacts (`340×420`), restores (`420×640`), expands, or applies custom dimensions (`300–760 × 340–860`) via the header resize button (`#btn-resize`), the `resize_widget` model tool, or `window.LittleBob` / `window.WebsiteAgent`.
+- **Continuous Multi-Step Browser Automation**: Collects sanitized DOM snapshots (`src/sdk/collector.ts` with `hash` and `sectionAnchors`), navigates across routes, and executes actions (including React controlled inputs) with a configurable animated cursor (`instant`, `fast`, `normal`, `slow`, or `0–3000ms` duration). After actions run, the SDK sends automatic `actionFeedback` continuation turns (up to 6 turns) with fresh page snapshots until all requested steps finish.
+- **Configurable Proactive Greeting**: Optionally greets visitors after a configurable delay (`1–120s`) as a teaser callout above the bubble (`teaser`) or by opening the chat panel (`open`), with `{page}` / `{title}` message placeholders and once-per-session control.
 - **Live Page Screenshot Vision**: Captures a viewport JPEG screenshot (`modern-screenshot`) on demand or when the model calls `capture_screenshot`, excluding the widget and `[data-agent-ignore]` elements.
 - **Voice Input (STT) & Attachments**: Supports speech-to-text microphone input (`SpeechRecognition` with a `MediaRecorder` + Gemini `/api/v1/voice/transcribe` fallback) and drag-and-drop, file-picker, or clipboard-paste attachments (up to 5 files, 5 MB each).
 - **Site Indexing & Gemini File Search Store RAG**: Crawls same-origin pages (with SSRF protection and `sitemap.xml` discovery) and uploads pages or documents (`.pdf`, `.txt`, `.md`, `.csv`, `.json`, `.html`) into a **Google Gemini File Search Store** alongside local search fallback.
@@ -129,7 +131,8 @@ Once unlocked, you can send commands in plain language:
 | --- | --- |
 | **Cursor** | `"Make the cursor fast"`, `"Set cursor speed to slow"`, `"Disable animated cursor"` |
 | **Branding** | `"Change brand color to #059669"`, `"Set widget title to \"Support Bot\""`, `"Set welcome message to \"Hi! Ask me anything.\""` |
-| **Widget Size** | `"Expand widget"`, `"Compact widget"`, `"Collapse widget"` |
+| **Widget Window** | `"Expand widget"`, `"Compact widget"`, `"Close yourself and reopen in 3 seconds"` |
+| **Proactive Greeting** | `"Enable proactive greeting after 5 seconds saying Need help on {page}?"`, `"Disable proactive greeting"` |
 | **Voice Input** | `"Disable voice input"`, `"Enable microphone voice input"` |
 | **AI Instructions** | `"Set custom instructions to always answer in Estonian and stay concise"` |
 | **Knowledge & Crawl** | `"Crawl this site"`, `"Reindex website"`, or attach a file and say `"Save attachment to knowledge"` |
@@ -141,7 +144,7 @@ Click the settings gear icon (`⚙`) in the widget header to open the **Settings
 
 1. Enter the admin password if not already unlocked (shows remaining attempts or a live lockout countdown timer if locked).
 2. View **Status** (AI Engine, Site Index, Current Origin).
-3. Configure **Appearance** (Widget Title, Welcome Message, Brand Color), **Cursor & Behavior** (Animated Cursor, Cursor Speed preset + `0–3000ms` slider, Show Cursor Label, Require Confirmation, Pause on Close), **Voice & Vision** (Microphone Voice Input, Allow Page Screenshots), **AI Instructions**, and **Privacy Rules** (Exclude Selectors, Redact Value Selectors).
+3. Configure **Appearance** (Widget Title, Welcome Message, Brand Color), **Cursor & Behavior** (Animated Cursor, Cursor Speed preset + `0–3000ms` slider, Show Cursor Label, Require Confirmation, Pause on Close), **Proactive Greeting** (Enable, Delay `1–120s`, Display Style `teaser`/`open`, Message with `{page}`/`{title}`, Once per session), **Voice & Vision** (Microphone Voice Input, Allow Page Screenshots), **AI Instructions**, and **Privacy Rules** (Exclude Selectors, Redact Value Selectors).
 4. Manage **Knowledge Base**: click **Index website** to run a crawl job, click **Upload Knowledge File** (`.pdf`, `.txt`, `.md`, `.csv`, `.json`, `.html`, up to 5 MB), or delete indexed sources.
 5. Click **Copy Script Tag**, **Save Settings**, or **Lock / Log out**.
 
@@ -153,28 +156,29 @@ Click the settings gear icon (`⚙`) in the widget header to open the **Settings
 
 | Control | Where to Set | Behavior |
 | --- | --- | --- |
-| `data-agent-ignore` | HTML attribute on any element or section | Completely excludes the subtree from `elements`, `headings`, `mainText`, `siteLinks`, and page screenshots. |
+| `data-agent-ignore` | HTML attribute on any element or section | Completely excludes the subtree from `elements`, `headings`, `mainText`, `siteLinks`, `sectionAnchors`, and page screenshots. |
 | `data-agent-redact` | HTML attribute on an input (for example `data-agent-redact="value"`) | Keeps the field visible for context, but sets `valueExposure: "redacted"`, `presence: "redacted"`, and omits `value` and `options`. |
 | `<input type="password">`, `<input type="hidden">` | Standard HTML input types | Automatically redacted with the same rules as `data-agent-redact`. |
-| `excludeSelectors` | Widget config / Admin tab | Comma-separated CSS selectors matched with `closest()` and removed from snapshot elements, links, and extracted text. |
+| `excludeSelectors` | Widget config / Admin tab | Comma-separated CSS selectors matched with `closest()` and removed from snapshot elements, links, section anchors, and extracted text. |
 | `redactSelectors` | Widget config / Admin tab | Comma-separated CSS selectors matched with `matches()` to redact field values. |
 | URL query sanitization | Automatic in `collector.ts` | Strips `token`, `code`, `auth`, `key`, `secret`, `password`, and `session` query parameters from `snapshot.url` and `siteLinks`. |
 
-### Public JavaScript API (`window.WebsiteAgent`)
+### Public JavaScript API (`window.LittleBob` & `window.WebsiteAgent`)
 
-When `widget.js` loads, it exposes `window.WebsiteAgent`:
+When `widget.js` loads, it exposes the same SDK instance on both `window.LittleBob` and `window.WebsiteAgent`:
 
-- `WebsiteAgent.open()` — Opens the widget panel.
-- `WebsiteAgent.close()` — Closes the panel and hides the cursor when `pauseOnClose` is enabled.
-- `WebsiteAgent.resize({ state?, width?, height? })` — Resizes or toggles the widget (`'compact' | 'default' | 'expanded' | 'collapsed' | 'open'` or clamped `width`/`height`).
-- `WebsiteAgent.sendMessage(text, attachments?)` — Opens the widget and sends a user turn with optional `AttachmentPayload[]`.
-- `WebsiteAgent.stopGeneration()` — Aborts the active SSE request.
-- `WebsiteAgent.setMode(mode)` — Switches assistant mode (`'auto' | 'answer' | 'guide' | 'assist'`).
-- `WebsiteAgent.setConfig(cfg)` — Applies partial `WidgetConfig` overrides live in the browser.
-- `WebsiteAgent.getSnapshot()` — Returns a fresh `PageSnapshot` of the current page.
-- `WebsiteAgent.captureScreenshot()` — Captures and returns a scaled JPEG screenshot of the current page.
-- `WebsiteAgent.setIdentityEpoch(epoch)` — Records a new auth epoch and resets the private widget session.
-- `WebsiteAgent.resetPrivateSession()` — Clears `sessionStorage` (`agent_session_id`, `agent_messages`, `agent_pending_task`), resets admin state, and starts a new session.
+- `LittleBob.open()` / `LittleBob.close()` / `LittleBob.reopen()` — Open, close to bubble, or reopen the widget panel.
+- `LittleBob.expand()` / `LittleBob.compact()` / `LittleBob.collapse()` — Apply preset window sizes or collapse to the bubble.
+- `LittleBob.resize({ state?, width?, height?, reopenAfterMs? })` — Resize (`'open' | 'close' | 'closed' | 'reopen' | 'compact' | 'default' | 'expanded' | 'collapsed'`), set custom clamped dimensions, or schedule auto-reopen (`300–15000ms`).
+- `LittleBob.getCurrentPage()` — Return live `PageContext` (`{ url, path, hash, title, headings, updatedAt }`).
+- `LittleBob.sendMessage(text, attachments?)` — Open the widget and send a user turn with optional `AttachmentPayload[]`.
+- `LittleBob.stopGeneration()` — Abort the active SSE request.
+- `LittleBob.setMode(mode)` — Programmatically override assistant mode (`'auto' | 'answer' | 'guide' | 'assist'`).
+- `LittleBob.setConfig(cfg)` — Apply partial `WidgetConfig` overrides live in the browser.
+- `LittleBob.getSnapshot()` — Return a fresh `PageSnapshot` of the current page.
+- `LittleBob.captureScreenshot()` — Capture and return a scaled JPEG screenshot of the current page.
+- `LittleBob.setIdentityEpoch(epoch)` — Record a new auth epoch and reset the private widget session.
+- `LittleBob.resetPrivateSession()` — Clear `sessionStorage` (`agent_session_id`, `agent_messages`, `agent_pending_task`, `agent_proactive_shown`), reset admin state, and start a new session.
 
 ### Application Routes
 
@@ -207,5 +211,5 @@ Little Bob (Website Agent) uses a dual-licensing model:
 
 ## Further Documentation
 
-- [Embedding Guide (`docs/EMBEDDING.md`)](docs/EMBEDDING.md) — Plain HTML, Next.js App Router, React/Vite, WordPress/Webflow setup, CORS & CSP, privacy attributes, widget resizing, starter prompts, and troubleshooting.
-- [Architecture Guide (`docs/ARCHITECTURE.md`)](docs/ARCHITECTURE.md) — Shadow DOM SDK modules, `/api/v1/*` endpoints, continuous action loop, Gemini Interactions + File Search Store RAG pipeline, SSE event contract, and Vitest test suites.
+- [Embedding Guide (`docs/EMBEDDING.md`)](docs/EMBEDDING.md) — Plain HTML, Next.js App Router, React/Vite, WordPress/Webflow setup, CORS & CSP, privacy attributes, widget window controls, proactive greetings, starter prompts, and troubleshooting.
+- [Architecture Guide (`docs/ARCHITECTURE.md`)](docs/ARCHITECTURE.md) — Shadow DOM SDK modules, `/api/v1/*` endpoints, live page tracking & continuous action loop, Gemini Interactions + File Search Store RAG pipeline, SSE event contract, and Vitest test suites.

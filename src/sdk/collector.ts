@@ -130,9 +130,14 @@ function collectSiteLinks(origin: string): Array<{ text: string; href: string; p
     if (links.length >= 40) break;
     if (a.closest(WIDGET_IGNORE_SELECTOR) || isExcludedByConfig(a)) continue;
 
-    const rawHref = a.getAttribute('href')?.trim();
-    if (!rawHref || rawHref.startsWith('#') || rawHref.startsWith('javascript:') || rawHref.startsWith('mailto:') || rawHref.startsWith('tel:')) {
+  const rawHref = a.getAttribute('href')?.trim();
+    if (!rawHref || rawHref.startsWith('javascript:') || rawHref.startsWith('mailto:') || rawHref.startsWith('tel:')) {
       continue;
+    }
+
+    if (rawHref.startsWith('#')) {
+      const targetId = rawHref.slice(1);
+      if (!targetId || !document.getElementById(targetId)) continue;
     }
 
     try {
@@ -140,16 +145,16 @@ function collectSiteLinks(origin: string): Array<{ text: string; href: string; p
       if (parsed.origin !== origin) continue;
       if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') continue;
 
-      const dedupeKey = `${parsed.pathname}${parsed.search}`;
+      const dedupeKey = `${parsed.pathname}${parsed.search}${parsed.hash}`;
       if (seen.has(dedupeKey)) continue;
       seen.add(dedupeKey);
 
       const htmlA = a as HTMLElement;
-      const text = (htmlA.innerText || htmlA.textContent || a.getAttribute('aria-label') || '').trim().slice(0, 80) || parsed.pathname;
+      const text = (htmlA.innerText || htmlA.textContent || a.getAttribute('aria-label') || '').trim().slice(0, 80) || `${parsed.pathname}${parsed.hash}`;
       links.push({
         text,
-        href: sanitizeUrl(`${parsed.origin}${parsed.pathname}${parsed.search}`),
-        path: parsed.pathname,
+        href: sanitizeUrl(`${parsed.origin}${parsed.pathname}${parsed.search}${parsed.hash}`),
+        path: `${parsed.pathname}${parsed.hash}`,
       });
     } catch {
       // Ignore malformed URLs
@@ -157,6 +162,32 @@ function collectSiteLinks(origin: string): Array<{ text: string; href: string; p
   }
 
   return links;
+}
+
+function collectSectionAnchors(): Array<{ id: string; text: string; hash: string }> {
+  const anchors: Array<{ id: string; text: string; hash: string }> = [];
+  const seen = new Set<string>();
+  const candidates = Array.from(document.querySelectorAll('section[id], h1[id], h2[id], h3[id], main[id], div[id]'));
+
+  for (const el of candidates) {
+    if (anchors.length >= 20) break;
+    if (el.closest(WIDGET_IGNORE_SELECTOR) || isExcludedByConfig(el)) continue;
+    const id = el.id?.trim();
+    if (!id || seen.has(id)) continue;
+
+    const heading = el.matches('h1, h2, h3') ? el : el.querySelector('h1, h2, h3');
+    const rawText = ((heading as HTMLElement | null)?.innerText || heading?.textContent || (el as HTMLElement).innerText || el.textContent || '').trim();
+    if (!rawText) continue;
+
+    seen.add(id);
+    anchors.push({
+      id,
+      text: rawText.slice(0, 80),
+      hash: `#${id}`,
+    });
+  }
+
+  return anchors;
 }
 
 export function collectSnapshot(): PageSnapshot {
@@ -306,6 +337,7 @@ export function collectSnapshot(): PageSnapshot {
     .filter(Boolean);
   const mainText = clone.textContent || '';
   const siteLinks = collectSiteLinks(origin);
+  const sectionAnchors = collectSectionAnchors();
 
   return {
     schemaVersion: 1,
@@ -315,6 +347,7 @@ export function collectSnapshot(): PageSnapshot {
     url: sanitizeUrl(url),
     origin,
     path,
+    hash: window.location.hash || '',
     title: document.title,
     language: document.documentElement.lang || 'en',
     viewport: { width: window.innerWidth, height: window.innerHeight },
@@ -326,6 +359,7 @@ export function collectSnapshot(): PageSnapshot {
     elements,
     forms: [],
     siteLinks,
+    sectionAnchors,
   };
 }
 

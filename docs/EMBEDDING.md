@@ -1,12 +1,12 @@
 # Embedding Guide
 
-Use this guide to embed **Little Bob** (Website Agent) on any site with one `<script>` tag, configure cross-origin API calls, protect sensitive fields, resize the widget, customize starter prompts, and manage settings via chat.
+Use this guide to embed **Little Bob** (Website Agent) on any site with one `<script>` tag, configure cross-origin API calls, protect sensitive fields, control the widget window, configure proactive greetings, and manage settings via chat.
 
 ---
 
 ## 1. Framework Integration Recipes
 
-Replace `https://little-bob-andok.vercel.app` with your own Little Bob host if self-hosting, and replace `your-site-id` with your project ID.
+Replace `https://little-bob-andok.vercel.app` with your own Website Agent host if self-hosting, and replace `your-site-id` with your project ID.
 
 ### Plain HTML
 
@@ -92,7 +92,7 @@ For Vite or Create React App SPAs, add the tag inside `index.html` before `</bod
 </html>
 ```
 
-The SDK hooks `history.pushState`, `history.replaceState`, `popstate`, and `hashchange`, so navigation across client-side routes automatically resets element IDs and resumes pending multi-step tasks.
+The SDK hooks `history.pushState`, `history.replaceState`, `popstate`, and `hashchange` plus `<title>` changes. Navigation across client-side routes automatically updates `#page-context-pill`, syncs `currentPage` and `pageTrail` to `/api/v1/sessions`, resets element IDs, and resumes pending multi-step tasks.
 
 ### WordPress
 
@@ -182,7 +182,7 @@ Add `data-agent-ignore` to any element or container that the assistant must neve
 ```
 
 Effects in `src/sdk/collector.ts` and `src/sdk/screenshot.ts`:
-- Excluded from `snapshot.elements`, `snapshot.headings`, `snapshot.mainText`, and `snapshot.siteLinks`.
+- Excluded from `snapshot.elements`, `snapshot.headings`, `snapshot.mainText`, `snapshot.siteLinks`, and `snapshot.sectionAnchors`.
 - Omitted from `capturePageScreenshot()` DOM rendering.
 
 ### `data-agent-redact`
@@ -206,20 +206,32 @@ Effects:
 
 When you cannot edit host HTML templates directly, set CSS selectors in Settings / `/console` or via `PATCH /api/v1/admin/overview`:
 
-- `excludeSelectors`: Comma-separated selectors (e.g. `.private-notes, #internal-sidebar`). Any element matching `el.closest(selector)` is omitted from snapshots and text extraction.
+- `excludeSelectors`: Comma-separated selectors (e.g. `.private-notes, #internal-sidebar`). Any element matching `el.closest(selector)` is omitted from snapshots, section anchors, and text extraction.
 - `redactSelectors`: Comma-separated selectors (e.g. `input[name="webhookSecret"], .secret-field`). Any matching field has its value redacted.
 
 ### Resetting Sessions on User Login / Logout
 
-When a user logs in or switches accounts on your site, call `setIdentityEpoch` or `resetPrivateSession` so the previous user's conversation and admin state are cleared:
+When a user logs in or switches accounts on your site, call `setIdentityEpoch` or `resetPrivateSession` so the previous user's conversation, proactive greeting flag, and admin state are cleared:
 
 ```js
-window.WebsiteAgent?.setIdentityEpoch(Date.now());
+window.LittleBob?.setIdentityEpoch(Date.now());
 ```
 
 ---
 
-## 4. Custom Starter Prompts, Widget Resizing & Programmatic Controls
+## 4. Proactive Greeting, Starter Prompts & Widget Controls
+
+### Configuring Proactive Greetings
+
+Little Bob can greet visitors automatically after a configurable delay on a page (`proactiveEnabled`, off by default):
+
+- `proactiveEnabled`: `boolean` (default `false`)
+- `proactiveDelaySeconds`: `number` (`1–120`, default `5`)
+- `proactiveMode`: `'teaser'` (shows `#proactive-callout` popup above the bubble) or `'open'` (opens the chat panel and appends the message)
+- `proactiveMessage`: `string` (supports `{page}` for pathname and `{title}` for document title)
+- `proactiveOncePerSession`: `boolean` (default `true`; tracks `agent_proactive_shown` in `sessionStorage`)
+
+Configure these fields in the widget **Settings** drawer, in `/console` (**Overview & Config -> Proactive Greeting**), or in chat (for example `"Enable proactive greeting after 5 seconds saying Need help on {page}?"`).
 
 ### Default Starter Prompts
 
@@ -251,31 +263,36 @@ Update `starterPrompts` (along with `welcomeMessage`, `brandColor`, `widgetTitle
    ```
 3. **At Runtime in Host Page JavaScript**:
    ```js
-   window.WebsiteAgent?.setConfig({
+   window.LittleBob?.setConfig({
      widgetTitle: 'Acme Guide',
      brandColor: '#059669',
      starterPrompts: ['Compare plans', 'Start onboarding'],
    });
    ```
 
-### Triggering Prompts & Resizing the Widget
+### Triggering Prompts & Controlling the Widget Window
 
-Connect custom buttons on your page directly to `window.WebsiteAgent`:
+Both `window.LittleBob` and `window.WebsiteAgent` expose the full widget API (and Little Bob routes user intent automatically without a manual mode dropdown):
 
 ```html
-<button onclick="window.WebsiteAgent?.open(); window.WebsiteAgent?.sendMessage('Fill out the request form on this page');">
+<button onclick="window.LittleBob?.open(); window.LittleBob?.sendMessage('Fill out the request form on this page');">
   Fill Form with Little Bob
 </button>
 ```
 
-Resize or collapse the panel programmatically or let the model call `resize_widget`:
+Open, close, reopen, resize, or inspect live page state programmatically (or let the model call `resize_widget`):
 
 ```js
-window.WebsiteAgent?.resize({ state: 'compact' });   // 340x420
-window.WebsiteAgent?.resize({ state: 'default' });   // 420x640
-window.WebsiteAgent?.resize({ state: 'expanded' });  // up to 680px wide, 84vh tall
-window.WebsiteAgent?.resize({ width: 520, height: 700 });
-window.WebsiteAgent?.resize({ state: 'collapsed' }); // closes panel
+window.LittleBob?.open();
+window.LittleBob?.close();
+window.LittleBob?.reopen();
+window.LittleBob?.compact();                            // 340x420
+window.LittleBob?.expand();                             // up to 680px wide, 84vh tall
+window.LittleBob?.collapse();                           // closes to bubble
+window.LittleBob?.resize({ state: 'default' });         // 420x640
+window.LittleBob?.resize({ width: 520, height: 700 });
+window.LittleBob?.resize({ state: 'closed', reopenAfterMs: 3000 });
+const page = window.LittleBob?.getCurrentPage();
 ```
 
 Users can also toggle between `default` and `expanded` using the header resize button (`#btn-resize`). Non-collapsed sizes persist in `sessionStorage` (`agent_widget_size`).
@@ -290,9 +307,10 @@ Site owners do not need to leave the page to configure Little Bob:
    `My password is <your-password>` (defaults to `ADMIN_PASSWORD` or `admin`).
    - The UI masks your message as `Admin login: ••••••••` and unlocks the `Admin` pill in the header.
    - Five failed login attempts trigger a **5-minute lockout** (`HTTP 429`), and unlocked sessions expire automatically after **30 minutes** of inactivity.
-2. **Configure style & cursor**:
+2. **Configure style, cursor & proactive greeting**:
    - `"Change brand color to #1d4ed8 and set cursor speed to fast"`
    - `"Set widget title to \"Little Bob\" and welcome message to \"How can I help?\""`
+   - `"Enable proactive greeting after 8 seconds saying Welcome to {title}!"`
 3. **Configure voice input & instructions**:
    - `"Disable voice input"` or `"Enable microphone voice input"`
    - `"Set custom instructions to keep answers under 3 sentences"`
@@ -303,7 +321,7 @@ Site owners do not need to leave the page to configure Little Bob:
    - `"Change admin password to <new-password>"`
    - `"Exit admin mode"` (or click the `Admin` pill in the header)
 
-You can also click the settings gear icon (`⚙`) to manage options visually in the **Settings** tab (including the `0–3000ms` cursor duration slider, privacy selectors, and source deletions), or open `/console` while unlocked for the full 4-tab Admin Console.
+You can also click the settings gear icon (`⚙`) to manage options visually in the **Settings** tab (including the `0–3000ms` cursor duration slider, Proactive Greeting settings, privacy selectors, and source deletions), or open `/console` while unlocked for the full 4-tab Admin Console.
 
 ---
 
@@ -317,6 +335,7 @@ You can also click the settings gear icon (`⚙`) to manage options visually in 
 | Form submits are paused | `requireConfirmation` is `true` (default). | Click **Approve** on the confirmation card in chat, or disable `requireConfirmation` in Settings / `/console`. |
 | Voice mic shows permission or unsupported error | Browser requires HTTPS (or `localhost`) for microphone access, or `SpeechRecognition` is unavailable without `GEMINI_API_KEY`. | Serve over HTTPS, allow microphone permission, and set `GEMINI_API_KEY` for `/api/v1/voice/transcribe` fallback. |
 | Admin login shows `"Too many failed attempts"` | 5 consecutive failed password attempts triggered the 5-minute lockout (`HTTP 429`). | Wait for the countdown timer (`retryAfterSeconds`) to expire before trying again. |
+| Proactive greeting does not appear | `proactiveEnabled` is `false`, panel was already opened, or `agent_proactive_shown` is already set for the session. | Enable `proactiveEnabled` in Settings or `/console`, or call `LittleBob.resetPrivateSession()` to test again. |
 | Page screenshot is blank or misses images | Cross-origin images without CORS headers, or elements marked `data-agent-ignore`. | Serve page assets with `Access-Control-Allow-Origin` or use same-origin images. |
 | Settings revert on Vercel | Ephemeral `/tmp` fallback in `src/server/store.ts` resets across cold starts/instances. | Connect durable storage (Upstash Redis, Neon Postgres, or Vercel Global Config) for production multi-instance state. |
 

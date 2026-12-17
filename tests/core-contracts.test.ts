@@ -4,7 +4,9 @@ import {
   StreamEventSchema,
   WidgetConfigSchema,
   ActionFeedbackItemSchema,
+  PageSnapshotSchema,
 } from '../src/shared/contracts';
+import { POST as sessionsPOST } from '../src/app/api/v1/sessions/route';
 import { db, sessionStore } from '../src/server/store';
 import {
   ADMIN_MAX_FAILED_ATTEMPTS,
@@ -228,5 +230,113 @@ describe('Wave 1 contracts, store sanitization, lockout & idle expiry', () => {
     const logoutData = await logoutRes.json();
     expect(logoutData.authenticated).toBe(false);
     expect(sessionStore.get(sid).adminLastActiveAt).toBeUndefined();
+  });
+
+  it('validates proactive config defaults, PageSnapshot hash/sectionAnchors, and POST /api/v1/sessions pageContext + pageTrail', async () => {
+    const cfg = WidgetConfigSchema.parse({});
+    expect(cfg.proactiveEnabled).toBe(false);
+    expect(cfg.proactiveDelaySeconds).toBe(5);
+    expect(cfg.proactiveMessage).toBe('Hi! Need help exploring this page or filling out a form?');
+    expect(cfg.proactiveMode).toBe('teaser');
+    expect(cfg.proactiveOncePerSession).toBe(true);
+
+    expect(
+      WidgetConfigSchema.safeParse({ proactiveDelaySeconds: 0 }).success
+    ).toBe(false);
+    expect(
+      WidgetConfigSchema.safeParse({ proactiveDelaySeconds: 121 }).success
+    ).toBe(false);
+    expect(
+      WidgetConfigSchema.safeParse({ proactiveMode: 'invalid' }).success
+    ).toBe(false);
+
+    const snap = PageSnapshotSchema.parse({
+      schemaVersion: 1,
+      documentId: 'doc_1',
+      navigationId: 'nav_1',
+      revision: 1,
+      url: 'http://localhost:3000/#sandbox',
+      origin: 'http://localhost:3000',
+      path: '/',
+      title: 'Home',
+      language: 'en',
+      viewport: { width: 1440, height: 900 },
+      scroll: { x: 0, y: 0 },
+      activeDialog: false,
+      headings: ['Request a deployment'],
+      mainText: 'Hello',
+      coverage: { truncated: false, unreadableFrames: 0, unsupportedControls: 0 },
+      elements: [],
+      forms: [],
+      hash: '#sandbox',
+      sectionAnchors: [{ id: 'sandbox', text: 'Live form', hash: '#sandbox' }],
+    });
+    expect(snap.hash).toBe('#sandbox');
+    expect(snap.sectionAnchors).toHaveLength(1);
+
+    const sid = 'sess_page_trail_test';
+    sessionStore.reset(sid);
+
+    const res1 = await sessionsPOST(
+      new Request('http://localhost/api/v1/sessions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          sessionId: sid,
+          pageContext: {
+            url: 'http://localhost:3000/',
+            path: '/',
+            hash: '',
+            title: 'Home',
+            headings: ['Hero'],
+          },
+        }),
+      })
+    );
+    expect(res1.status).toBe(200);
+    const data1 = await res1.json();
+    expect(data1.currentPage.url).toBe('http://localhost:3000/');
+    expect(sessionStore.get(sid).pageTrail).toHaveLength(1);
+
+    // Same URL again should not duplicate trail entry
+    await sessionsPOST(
+      new Request('http://localhost/api/v1/sessions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          sessionId: sid,
+          pageContext: {
+            url: 'http://localhost:3000/',
+            path: '/',
+            hash: '',
+            title: 'Home',
+            headings: ['Hero'],
+          },
+        }),
+      })
+    );
+    expect(sessionStore.get(sid).pageTrail).toHaveLength(1);
+
+    // New URL appends to trail
+    const res2 = await sessionsPOST(
+      new Request('http://localhost/api/v1/sessions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          sessionId: sid,
+          pageContext: {
+            url: 'http://localhost:3000/embed-demo.html',
+            path: '/embed-demo.html',
+            hash: '#contact',
+            title: 'Static Demo',
+            headings: ['Contact'],
+          },
+        }),
+      })
+    );
+    const data2 = await res2.json();
+    expect(data2.currentPage.path).toBe('/embed-demo.html');
+    expect(sessionStore.get(sid).pageTrail).toHaveLength(2);
+    expect(sessionStore.get(sid).pageTrail?.[1].hash).toBe('#contact');
   });
 });

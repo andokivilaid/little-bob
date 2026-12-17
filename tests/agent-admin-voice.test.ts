@@ -162,6 +162,90 @@ describe('Wave 2B: Agent, Conversational Admin, Vision & Voice API', () => {
       expect(compactProposal?.payload.arguments.state).toBe('compact');
     });
 
+    it('supports close, reopen, and reopenAfterMs in resize_widget', async () => {
+      const model = new ModelAdapter(new KnowledgeAdapter('http://localhost:3000'));
+
+      const closeEvents = await model.generateResponse(
+        'close yourself and reopen in 3 seconds',
+        'auto',
+        { path: '/' } as any,
+        sessionId
+      );
+      const closeProposal = closeEvents.find((e) => e.type === 'action_proposal');
+      expect(closeProposal?.payload.type).toBe('resize_widget');
+      expect(closeProposal?.payload.arguments.state).toBe('close');
+      expect(closeProposal?.payload.arguments.reopenAfterMs).toBe(3000);
+
+      const reopenEvents = await model.generateResponse(
+        'reopen chat',
+        'auto',
+        { path: '/' } as any,
+        sessionId
+      );
+      const reopenProposal = reopenEvents.find((e) => e.type === 'action_proposal');
+      expect(reopenProposal?.payload.type).toBe('resize_widget');
+      expect(reopenProposal?.payload.arguments.state).toBe('reopen');
+    });
+
+    it('configures proactive greeting via conversational admin command', async () => {
+      const model = new ModelAdapter(new KnowledgeAdapter('http://localhost:3000'));
+      const events = await model.generateResponse(
+        'my password is admin, enable proactive greeting after 8 seconds saying "Welcome to Little Bob!"',
+        'auto',
+        { path: '/' } as any,
+        sessionId
+      );
+
+      expect(db.getPublicConfig().proactiveEnabled).toBe(true);
+      expect(db.getPublicConfig().proactiveDelaySeconds).toBe(8);
+      expect(db.getPublicConfig().proactiveMessage).toBe('Welcome to Little Bob!');
+      const cfgEv = events.find((e) => e.type === 'config_updated');
+      expect(cfgEv?.payload.proactiveEnabled).toBe(true);
+      expect(cfgEv?.payload.proactiveDelaySeconds).toBe(8);
+    });
+
+    it('updates sessionStore currentPage and pageTrail across POST /api/v1/messages calls', async () => {
+      const req1 = new Request('http://localhost:3000/api/v1/messages', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          sessionId,
+          message: 'Hello',
+          snapshot: {
+            url: 'http://localhost:3000/',
+            path: '/',
+            title: 'Home',
+            headings: ['Hero'],
+          },
+        }),
+      });
+      const res1 = await messagesPost(req1);
+      expect(res1.status).toBe(200);
+      expect(sessionStore.get(sessionId).currentPage?.path).toBe('/');
+      expect(sessionStore.get(sessionId).pageTrail).toHaveLength(1);
+
+      const req2 = new Request('http://localhost:3000/api/v1/messages', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          sessionId,
+          message: 'Now on docs',
+          snapshot: {
+            url: 'http://localhost:3000/docs#install',
+            path: '/docs',
+            hash: '#install',
+            title: 'Docs',
+            headings: ['Install'],
+          },
+        }),
+      });
+      const res2 = await messagesPost(req2);
+      expect(res2.status).toBe(200);
+      expect(sessionStore.get(sessionId).currentPage?.path).toBe('/docs');
+      expect(sessionStore.get(sessionId).currentPage?.hash).toBe('#install');
+      expect(sessionStore.get(sessionId).pageTrail).toHaveLength(2);
+    });
+
     it('concludes cleanly on continuation turn with structured actionFeedback without duplicate actions', async () => {
       const model = new ModelAdapter(new KnowledgeAdapter('http://localhost:3000'));
 

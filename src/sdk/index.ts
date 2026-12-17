@@ -3,9 +3,10 @@ import { collectSnapshot, resetNavigation, setConfig as setCollectorConfig, getE
 import { executeAction, setCursor, setWidgetResizeHandler } from './executor';
 import { AssistantCursor } from './cursor';
 import { capturePageScreenshot } from './screenshot';
-import { ActionFeedbackItem, AssistantMode, AttachmentPayload } from '../shared/contracts';
+import { ActionFeedbackItem, AssistantMode, AttachmentPayload, PageContext, PageTrailEntry } from '../shared/contracts';
 
 const MAX_LOOP_TURNS = 6;
+const PENDING_TASK_TTL_MS = 2 * 60 * 1000;
 
 function redactAdminLoginMessage(text: string): string {
   const loginPatterns = [
@@ -30,6 +31,7 @@ interface ProcessedActionOutcome {
   summary?: string;
   screenshot?: { mimeType: string; data: string; width: number; height: number };
   willNavigate: boolean;
+  resizeState?: string;
 }
 
 if ((window as any).__WEBSITE_AGENT_MOUNTED__) {
@@ -42,6 +44,9 @@ if ((window as any).__WEBSITE_AGENT_MOUNTED__) {
     private projectId: string | null;
     private sessionId: string | null = null;
     private debounceTimer: any = null;
+    private pageSyncTimer: any = null;
+    private proactiveTimer: any = null;
+    private lastSyncedPageKey: string = '';
     private apiBase: string;
     private cursor: AssistantCursor;
     public config: any = {};
@@ -72,6 +77,14 @@ if ((window as any).__WEBSITE_AGENT_MOUNTED__) {
 
       setWidgetResizeHandler(args => this.ui.setWidgetSize(args));
       this.ui.stopGeneration = () => this.stopGeneration();
+      this.ui.onPanelToggle = open => {
+        if (open) {
+          clearTimeout(this.proactiveTimer);
+          this.proactiveTimer = null;
+        } else if (this.config.pauseOnClose !== false) {
+          this.cursor.hide();
+        }
+      };
 
       this.ui.onScreenshotRequest = async () => {
         try {
@@ -135,7 +148,7 @@ if ((window as any).__WEBSITE_AGENT_MOUNTED__) {
           const snap = this.getSnapshot();
           const discoveredUrls = (snap.siteLinks || []).map(l => l.href);
           const seedUrls = Array.from(
-            new Set([`${origin}/`, `${origin}/conditions`, `${origin}/faq`, ...discoveredUrls])
+            new Set([`${origin}/`, ...discoveredUrls])
           ).slice(0, 25);
 
           const res = await fetch(`${this.apiBase}/api/v1/admin/crawl-jobs`, {
@@ -176,8 +189,135 @@ if ((window as any).__WEBSITE_AGENT_MOUNTED__) {
         return { count: 0, sources: [] };
       };
 
+      this.updateCurrentPageUIAndTrail();
       this.setupObservers();
       this.initSession();
+    }
+
+    public getCurrentPage(): PageContext {
+      const headings = Array.from(document.querySelectorAll('h1, h2, h3'))
+        .filter(h => !h.closest('#website-agent-widget'))
+        .map(h => ((h as HTMLElement).innerText || h.textContent || '').trim())
+        .filter(Boolean)
+        .slice(0, 10);
+
+      return {
+        url: window.location.href,
+        path: window.location.pathname || '/',
+        hash: window.location.hash || '',
+        title: document.title || '',
+        headings,
+        updatedAt: new Date().toISOString(),
+      };
+    }
+
+    private getPageTrail(): PageTrailEntry[] {
+      try {
+        const raw = sessionStorage.getItem('agent_page_trail');
+        const parsed = raw ? JSON.parse(raw) : [];
+        return Array.isArray(parsed) ? parsed : [];
+      } catch {
+        return [];
+      }
+    }
+
+    private updateCurrentPageUIAndTrail(): { pageContext: PageContext; pageTrail: PageTrailEntry[]; changed: boolean } {
+      const pageContext = this.getCurrentPage();
+      this.ui.setCurrentPage({
+        path: pageContext.path,
+        hash: pageContext.hash,
+        title: pageContext.title,
+      });
+
+      const pageKey = `${pageContext.path}${pageContext.hash}|${pageContext.title}`;
+      const changed = pageKey !== this.lastSyncedPageKey;
+      this.lastSyncedPageKey = pageKey;
+
+      const trail = this.getPageTrail();
+      const last = trail[trail.length - 1];
+      if (!last || last.url !== pageContext.url) {
+        trail.push({
+          url: pageContext.url,
+          path: pageContext.path,
+          hash: pageContext.hash,
+          title: pageContext.title,
+          visitedAt: new Date().toISOString(),
+        });
+        const capped = trail.slice(-10);
+        try {
+          sessionStorage.setItem('agent_page_trail', JSON.stringify(capped));
+        } catch {
+          // Ignore
+        }
+        return { pageContext, pageTrail: capped, changed };
+      }
+      return { pageContext, pageTrail: trail, changed };
+    }
+
+    private schedulePageSync() {
+      const { pageContext, pageTrail, changed } = this.updateCurrentPageUIAndTrail();
+      if (!changed || !this.sessionId) return;
+
+      clearTimeout(this.pageSyncTimer);
+      this.pageSyncTimer = setTimeout(() => {
+        fetch(`${this.apiBase}/api/v1/sessions`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            projectId: this.projectId,
+            sessionId: this.sessionId,
+            pageContext,
+            pageTrail,
+          }),
+        }).catch(() => {});
+      }, 250);
+    }
+
+    private scheduleProactiveGreeting() {
+      clearTimeout(this.proactiveTimer);
+      this.proactiveTimer = null;
+
+      if (!this.config?.proactiveEnabled) return;
+      if (this.ui.getWidgetSize().open) return;
+
+      const oncePerSession = this.config.proactiveOncePerSession !== false;
+      if (oncePerSession && sessionStorage.getItem('agent_proactive_shown') === '1') {
+        return;
+      }
+
+      const delayMs = Math.max(1, Math.min(120, Number(this.config.proactiveDelaySeconds) || 5)) * 1000;
+      this.proactiveTimer = setTimeout(() => {
+        if (this.ui.getWidgetSize().open) return;
+        if (oncePerSession && sessionStorage.getItem('agent_proactive_shown') === '1') return;
+
+        if (oncePerSession) {
+          sessionStorage.setItem('agent_proactive_shown', '1');
+        }
+
+        const template =
+          this.config.proactiveMessage || 'Hi! Need help exploring this page or filling out a form?';
+        const resolved = template
+          .replace(/\{page\}/g, window.location.pathname || '/')
+          .replace(/\{title\}/g, document.title || 'this page');
+
+        if (this.config.proactiveMode === 'open') {
+          this.open();
+          this.ui.appendMessage('Agent', resolved, 'agent');
+          this.persistMessage('Agent', resolved, 'agent');
+        } else {
+          this.ui.showProactiveCallout(
+            resolved,
+            () => {
+              this.open();
+              this.ui.appendMessage('Agent', resolved, 'agent');
+              this.persistMessage('Agent', resolved, 'agent');
+            },
+            () => {
+              sessionStorage.setItem('agent_proactive_shown', '1');
+            }
+          );
+        }
+      }, delayMs);
     }
 
     private applyLiveConfig(cfg: any) {
@@ -192,27 +332,67 @@ if ((window as any).__WEBSITE_AGENT_MOUNTED__) {
         brandColor: this.config.brandColor,
         showLabel: this.config.showCursorLabel !== false,
       });
+      this.scheduleProactiveGreeting();
     }
 
     public setConfig(cfg: any) {
       this.applyLiveConfig(cfg);
     }
 
-    public resize(opts: { state?: 'compact' | 'default' | 'expanded' | 'collapsed' | 'open'; width?: number; height?: number }) {
+    public resize(opts: {
+      state?: 'open' | 'close' | 'closed' | 'reopen' | 'compact' | 'default' | 'expanded' | 'collapsed';
+      width?: number;
+      height?: number;
+      reopenAfterMs?: number;
+    }) {
       this.ui.setWidgetSize(opts);
+    }
+
+    public open() {
+      this.ui.togglePanel(true);
+    }
+
+    public close() {
+      this.ui.togglePanel(false);
+    }
+
+    public reopen() {
+      this.ui.setWidgetSize({ state: 'reopen' });
+    }
+
+    public expand() {
+      this.ui.setWidgetSize({ state: 'expanded' });
+    }
+
+    public compact() {
+      this.ui.setWidgetSize({ state: 'compact' });
+    }
+
+    public collapse() {
+      this.ui.setWidgetSize({ state: 'collapsed' });
     }
 
     private setupObservers() {
       const observer = new MutationObserver(() => {
         clearTimeout(this.debounceTimer);
         this.debounceTimer = setTimeout(() => {
-          // Passive updates
-        }, 1000);
+          this.schedulePageSync();
+        }, 250);
       });
       observer.observe(document.body, { childList: true, subtree: true, attributes: true });
 
+      const titleEl = document.querySelector('title');
+      if (titleEl) {
+        const titleObserver = new MutationObserver(() => this.schedulePageSync());
+        titleObserver.observe(titleEl, { childList: true, subtree: true, characterData: true });
+      }
+
       const handleNav = () => {
         resetNavigation();
+        this.schedulePageSync();
+        if (this.config?.proactiveOncePerSession === false) {
+          this.scheduleProactiveGreeting();
+        }
         setTimeout(() => this.resumePendingTask(), 400);
       };
 
@@ -233,10 +413,16 @@ if ((window as any).__WEBSITE_AGENT_MOUNTED__) {
 
     private async initSession() {
       try {
+        const { pageContext, pageTrail } = this.updateCurrentPageUIAndTrail();
         const res = await fetch(`${this.apiBase}/api/v1/sessions`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ projectId: this.projectId, sessionId: this.sessionId }),
+          body: JSON.stringify({
+            projectId: this.projectId,
+            sessionId: this.sessionId,
+            pageContext,
+            pageTrail,
+          }),
         });
         const data = await res.json();
         this.sessionId = data.sessionId;
@@ -295,19 +481,6 @@ if ((window as any).__WEBSITE_AGENT_MOUNTED__) {
       sessionStorage.setItem('agent_messages', JSON.stringify(msgs));
     }
 
-    public open() {
-      sessionStorage.setItem('agent_panel_open', 'true');
-      this.ui.togglePanel(true);
-    }
-
-    public close() {
-      sessionStorage.setItem('agent_panel_open', 'false');
-      this.ui.togglePanel(false);
-      if (this.config.pauseOnClose !== false) {
-        this.cursor.hide();
-      }
-    }
-
     public setMode(mode: AssistantMode) {
       this.ui.mode = mode;
     }
@@ -321,6 +494,7 @@ if ((window as any).__WEBSITE_AGENT_MOUNTED__) {
       sessionStorage.removeItem('agent_session_id');
       sessionStorage.removeItem('agent_messages');
       sessionStorage.removeItem('agent_pending_task');
+      sessionStorage.removeItem('agent_proactive_shown');
       this.sessionId = null;
       this.ui.setAdminState(false);
       this.ui.clearMessages();
@@ -349,19 +523,42 @@ if ((window as any).__WEBSITE_AGENT_MOUNTED__) {
     }
 
     private async resumePendingTask() {
-      const pendingTask = sessionStorage.getItem('agent_pending_task');
-      if (pendingTask && pendingTask !== 'null') {
-        const msg = pendingTask;
-        sessionStorage.removeItem('agent_pending_task');
+      const rawPending = sessionStorage.getItem('agent_pending_task');
+      if (!rawPending || rawPending === 'null') return;
+      sessionStorage.removeItem('agent_pending_task');
 
-        for (let i = 0; i < 20; i++) {
-          const snap = this.getSnapshot();
-          if (snap.elements && snap.elements.length > 0) break;
-          await new Promise(r => setTimeout(r, 100));
+      let msg = rawPending;
+      let navigatedFrom = '';
+      try {
+        const parsed = JSON.parse(rawPending);
+        if (parsed && typeof parsed.message === 'string') {
+          if (typeof parsed.timestamp === 'number' && Date.now() - parsed.timestamp > PENDING_TASK_TTL_MS) {
+            return;
+          }
+          msg = parsed.message;
+          navigatedFrom = parsed.navigatedFrom || '';
         }
-
-        await this.handleSendMessage(msg, true);
+      } catch {
+        // Plain string fallback
       }
+
+      for (let i = 0; i < 20; i++) {
+        const snap = this.getSnapshot();
+        if (snap.elements && snap.elements.length > 0) break;
+        await new Promise(r => setTimeout(r, 100));
+      }
+
+      await this.handleSendMessage(msg, true, undefined, {
+        actionFeedback: [
+          {
+            actionId: 'nav_resume',
+            type: 'navigate',
+            status: 'success',
+            summary: `Arrived at ${window.location.pathname}${window.location.hash}${navigatedFrom ? ` (from ${navigatedFrom})` : ''}`,
+          },
+        ],
+        loopDepth: 1,
+      });
     }
 
     private async handleSendMessage(
@@ -380,15 +577,20 @@ if ((window as any).__WEBSITE_AGENT_MOUNTED__) {
       if (!isResume && !extraBody) {
         const safePending = redactAdminLoginMessage(message);
         if (safePending === message) {
-          sessionStorage.setItem('agent_pending_task', message);
+          sessionStorage.setItem(
+            'agent_pending_task',
+            JSON.stringify({ message, navigatedFrom: window.location.pathname + window.location.hash, timestamp: Date.now() })
+          );
         }
       }
 
       const executedActions: ActionFeedbackItem[] = [];
+      const outcomes: ProcessedActionOutcome[] = [];
       let capturedScreenshot: { mimeType: string; data: string; width: number; height: number } | undefined = undefined;
       let navigated = false;
       let userInterrupted = false;
       let aborted = false;
+      let emittedAssistantText = false;
 
       try {
         const snapshot = this.getSnapshot();
@@ -471,6 +673,7 @@ if ((window as any).__WEBSITE_AGENT_MOUNTED__) {
                     this.ui.startStreamingMessage(currentMessageId);
                   }
                   currentText += payload.delta;
+                  if (currentText.trim()) emittedAssistantText = true;
                   this.ui.updateStreamingMessage(currentMessageId, currentText, lastCitations);
                 } else if (eventType === 'citation') {
                   lastCitations.push(payload);
@@ -480,6 +683,7 @@ if ((window as any).__WEBSITE_AGENT_MOUNTED__) {
                 } else if (eventType === 'action_proposal') {
                   this.ui.clearStatus();
                   const outcome = await this.processAction(payload, message);
+                  outcomes.push(outcome);
                   if (outcome.willNavigate) navigated = true;
                   if (outcome.status === 'user_interrupted') userInterrupted = true;
                   if (outcome.screenshot) capturedScreenshot = outcome.screenshot;
@@ -494,6 +698,7 @@ if ((window as any).__WEBSITE_AGENT_MOUNTED__) {
                 } else if (eventType === 'task_completion') {
                   this.ui.endStreamingMessage(currentMessageId);
                   if (currentText) {
+                    emittedAssistantText = true;
                     this.persistMessage('Agent', currentText, 'agent');
                   }
                   currentMessageId = '';
@@ -517,6 +722,7 @@ if ((window as any).__WEBSITE_AGENT_MOUNTED__) {
                   const payload = JSON.parse(eventData);
                   if (eventType === 'text_delta') {
                     currentText += payload.delta;
+                    if (currentText.trim()) emittedAssistantText = true;
                     if (currentMessageId) this.ui.updateStreamingMessage(currentMessageId, currentText, lastCitations);
                   } else if (eventType === 'config_updated') {
                     this.applyLiveConfig(payload.config || payload);
@@ -530,6 +736,7 @@ if ((window as any).__WEBSITE_AGENT_MOUNTED__) {
             }
 
             if (currentText) {
+              emittedAssistantText = true;
               if (currentMessageId) this.ui.endStreamingMessage(currentMessageId);
               this.persistMessage('Agent', currentText, 'agent');
               currentMessageId = '';
@@ -551,12 +758,27 @@ if ((window as any).__WEBSITE_AGENT_MOUNTED__) {
           const data = await res.json();
           const evResult = await this.processEvents(data.events, message);
           executedActions.push(...evResult.executedActions);
+          outcomes.push(...evResult.outcomes);
           if (evResult.navigated) navigated = true;
           if (evResult.userInterrupted) userInterrupted = true;
           if (evResult.capturedScreenshot) capturedScreenshot = evResult.capturedScreenshot;
+          if (evResult.emittedAssistantText) emittedAssistantText = true;
         }
 
-        if (!aborted && !navigated && !userInterrupted && executedActions.length > 0 && loopDepth < MAX_LOOP_TURNS) {
+        const isCloseOnlyResize =
+          outcomes.length === 1 &&
+          outcomes[0].type === 'resize_widget' &&
+          ['close', 'closed', 'collapsed'].includes(outcomes[0].resizeState || '') &&
+          emittedAssistantText;
+
+        if (
+          !aborted &&
+          !navigated &&
+          !userInterrupted &&
+          !isCloseOnlyResize &&
+          executedActions.length > 0 &&
+          loopDepth < MAX_LOOP_TURNS
+        ) {
           await new Promise(r => setTimeout(r, 120));
           await this.handleSendMessage(message, true, undefined, {
             screenshot: capturedScreenshot,
@@ -583,18 +805,53 @@ if ((window as any).__WEBSITE_AGENT_MOUNTED__) {
       }
     }
 
+    private isCrossDocumentTarget(rawUrl?: string): { willNav: boolean; href: string } {
+      if (!rawUrl) return { willNav: false, href: '' };
+      try {
+        const target = new URL(rawUrl, window.location.href);
+        if (target.origin !== window.location.origin) {
+          return { willNav: false, href: target.href };
+        }
+        const sameDoc =
+          target.pathname === window.location.pathname &&
+          target.search === window.location.search;
+        return { willNav: !sameDoc, href: target.href };
+      } catch {
+        return { willNav: false, href: '' };
+      }
+    }
+
     private async processAction(payload: any, originalMessage: string): Promise<ProcessedActionOutcome> {
       payload.requiresConfirmation = payload.type === 'submit_form' && this.config.requireConfirmation !== false;
 
-      let willNavigate = payload.type === 'navigate';
-      if (payload.type === 'click' && payload.targetElementId) {
+      let willNavigate = false;
+      let targetUrl = '';
+      if (payload.type === 'navigate') {
+        const check = this.isCrossDocumentTarget(payload.arguments?.url);
+        willNavigate = check.willNav;
+        targetUrl = check.href;
+      } else if (payload.type === 'click' && payload.targetElementId) {
         const el = getElementById(payload.targetElementId);
-        if (el && (el.tagName === 'A' || el.closest('a'))) {
-          willNavigate = true;
+        const anchor = el?.tagName === 'A' ? (el as HTMLAnchorElement) : (el?.closest('a') as HTMLAnchorElement | null);
+        if (anchor && anchor.getAttribute('target') !== '_blank' && !anchor.hasAttribute('download')) {
+          const href = anchor.getAttribute('href') || '';
+          const check = this.isCrossDocumentTarget(href);
+          willNavigate = check.willNav;
+          targetUrl = check.href;
         }
       }
+
       if (willNavigate) {
-        sessionStorage.setItem('agent_pending_task', originalMessage);
+        sessionStorage.setItem(
+          'agent_pending_task',
+          JSON.stringify({
+            message: originalMessage,
+            navigatedFrom: window.location.pathname + window.location.hash,
+            targetUrl,
+            summary: payload.summary,
+            timestamp: Date.now(),
+          })
+        );
         sessionStorage.setItem('agent_panel_open', 'true');
       }
 
@@ -633,6 +890,7 @@ if ((window as any).__WEBSITE_AGENT_MOUNTED__) {
         summary: payload.summary,
         screenshot: result.screenshot,
         willNavigate,
+        resizeState: payload.type === 'resize_widget' ? payload.arguments?.state : undefined,
       };
     }
 
@@ -641,17 +899,21 @@ if ((window as any).__WEBSITE_AGENT_MOUNTED__) {
       originalMessage: string
     ): Promise<{
       executedActions: ActionFeedbackItem[];
+      outcomes: ProcessedActionOutcome[];
       navigated: boolean;
       userInterrupted: boolean;
       capturedScreenshot?: { mimeType: string; data: string; width: number; height: number };
+      emittedAssistantText: boolean;
     }> {
       const executedActions: ActionFeedbackItem[] = [];
+      const outcomes: ProcessedActionOutcome[] = [];
       let navigated = false;
       let userInterrupted = false;
       let capturedScreenshot: { mimeType: string; data: string; width: number; height: number } | undefined = undefined;
+      let emittedAssistantText = false;
 
       if (!events || !events.length) {
-        return { executedActions, navigated, userInterrupted };
+        return { executedActions, outcomes, navigated, userInterrupted, emittedAssistantText };
       }
 
       for (const ev of events) {
@@ -667,6 +929,7 @@ if ((window as any).__WEBSITE_AGENT_MOUNTED__) {
 
       if (msgEvent || citations.length > 0) {
         const msgText = msgEvent ? msgEvent.payload.text : '';
+        if (msgText.trim()) emittedAssistantText = true;
         const formatted = this.ui.formatMessageWithCitations(msgText, citations.map(c => c.payload));
         this.ui.appendMessage('Agent', msgText, 'agent');
         this.persistMessage('Agent', formatted || msgText, 'agent');
@@ -675,6 +938,7 @@ if ((window as any).__WEBSITE_AGENT_MOUNTED__) {
       for (const ev of events) {
         if (ev.type === 'action_proposal') {
           const outcome = await this.processAction(ev.payload, originalMessage);
+          outcomes.push(outcome);
           if (outcome.willNavigate) navigated = true;
           if (outcome.status === 'user_interrupted') userInterrupted = true;
           if (outcome.screenshot) capturedScreenshot = outcome.screenshot;
@@ -689,9 +953,11 @@ if ((window as any).__WEBSITE_AGENT_MOUNTED__) {
         }
       }
 
-      return { executedActions, navigated, userInterrupted, capturedScreenshot };
+      return { executedActions, outcomes, navigated, userInterrupted, capturedScreenshot, emittedAssistantText };
     }
   }
 
-  (window as any).WebsiteAgent = new WebsiteAgentSDK();
+  const sdkInstance = new WebsiteAgentSDK();
+  (window as any).WebsiteAgent = sdkInstance;
+  (window as any).LittleBob = sdkInstance;
 }

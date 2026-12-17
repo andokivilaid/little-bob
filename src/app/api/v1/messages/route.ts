@@ -70,6 +70,34 @@ export async function POST(req: Request) {
       rawSnapshot || {}
     );
 
+    const effectiveMode = mode || 'auto';
+
+    if (sessionId && (snapshot.url || snapshot.path)) {
+      const now = new Date().toISOString();
+      const pageUrl = snapshot.url || snapshot.path;
+      const currentPage = {
+        url: pageUrl,
+        path: snapshot.path || '/',
+        hash: snapshot.hash || '',
+        title: snapshot.title || '',
+        headings: Array.isArray(snapshot.headings) ? snapshot.headings.slice(0, 10) : [],
+        updatedAt: now,
+      };
+      const existing = sessionStore.get(sessionId);
+      const trail = Array.isArray(existing.pageTrail) ? [...existing.pageTrail] : [];
+      const last = trail[trail.length - 1];
+      if (!last || last.url !== pageUrl) {
+        trail.push({
+          url: pageUrl,
+          path: currentPage.path,
+          hash: currentPage.hash,
+          title: currentPage.title,
+          visitedAt: now,
+        });
+      }
+      sessionStore.update(sessionId, { currentPage, pageTrail: trail });
+    }
+
     if (sessionId && screenshot?.data && screenshot?.mimeType) {
       sessionStore.update(sessionId, {
         lastScreenshot: {
@@ -96,7 +124,7 @@ export async function POST(req: Request) {
           try {
             for await (const event of model.streamResponse(
               message,
-              mode,
+              effectiveMode,
               snapshot,
               sessionId,
               turnContext
@@ -147,7 +175,7 @@ export async function POST(req: Request) {
 
     const events = await model.generateResponse(
       message,
-      mode,
+      effectiveMode,
       snapshot,
       sessionId,
       turnContext

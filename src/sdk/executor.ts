@@ -9,9 +9,10 @@ export function setCursor(c: AssistantCursor) {
 }
 
 export type WidgetResizeHandler = (args: {
-  state?: 'compact' | 'default' | 'expanded' | 'collapsed' | 'open';
+  state?: 'open' | 'close' | 'closed' | 'reopen' | 'compact' | 'default' | 'expanded' | 'collapsed';
   width?: number;
   height?: number;
+  reopenAfterMs?: number;
 }) => void;
 
 let widgetResizeHandler: WidgetResizeHandler | null = null;
@@ -40,7 +41,62 @@ export async function executeAction(
     }
 
     if (action.type === 'navigate') {
-      window.location.href = action.arguments.url;
+      const rawUrl = String(action.arguments?.url || '').trim();
+      let target: URL;
+      try {
+        target = new URL(rawUrl, window.location.href);
+      } catch {
+        result.status = 'blocked';
+        result.error = 'Invalid navigation URL';
+        result.snapshot = collectSnapshot();
+        return result;
+      }
+
+      if (
+        (target.protocol !== 'http:' && target.protocol !== 'https:') ||
+        target.origin !== window.location.origin
+      ) {
+        result.status = 'blocked';
+        result.error = 'Cross-origin navigation blocked';
+        result.snapshot = collectSnapshot();
+        return result;
+      }
+
+      const isSameDocument =
+        target.pathname === window.location.pathname &&
+        target.search === window.location.search;
+
+      if (isSameDocument && target.hash) {
+        const targetId = decodeURIComponent(target.hash.slice(1));
+        const anchorEl = document.getElementById(targetId);
+        if (anchorEl) {
+          if (cursor) {
+            await cursor.moveToElement(anchorEl, `Scrolling to #${targetId}`);
+          }
+          anchorEl.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+        }
+        try {
+          history.replaceState(null, '', target.hash);
+        } catch {
+          window.location.hash = target.hash;
+        }
+        result.status = 'success';
+        result.snapshot = collectSnapshot();
+        return result;
+      }
+
+      if (isSameDocument && !target.hash) {
+        window.scrollTo?.({ top: 0, behavior: 'smooth' });
+        result.status = 'success';
+        result.snapshot = collectSnapshot();
+        return result;
+      }
+
+      if (typeof window.location.assign === 'function') {
+        window.location.assign(target.href);
+      } else {
+        window.location.href = target.href;
+      }
       result.status = 'success';
       return result;
     }

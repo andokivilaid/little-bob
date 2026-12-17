@@ -58,8 +58,33 @@ export const PageSnapshotSchema = z.object({
     href: z.string(),
     path: z.string(),
   })).optional(),
+  hash: z.string().optional(),
+  sectionAnchors: z.array(z.object({
+    id: z.string(),
+    text: z.string(),
+    hash: z.string(),
+  })).optional(),
 });
 export type PageSnapshot = z.infer<typeof PageSnapshotSchema>;
+
+export const PageContextSchema = z.object({
+  url: z.string(),
+  path: z.string(),
+  hash: z.string().default(''),
+  title: z.string().default(''),
+  headings: z.array(z.string()).default([]),
+  updatedAt: z.string().optional(),
+});
+export type PageContext = z.infer<typeof PageContextSchema>;
+
+export const PageTrailEntrySchema = z.object({
+  url: z.string(),
+  path: z.string(),
+  hash: z.string().default(''),
+  title: z.string().default(''),
+  visitedAt: z.string(),
+});
+export type PageTrailEntry = z.infer<typeof PageTrailEntrySchema>;
 
 export const AttachmentPayloadSchema = z.object({
   id: z.string(),
@@ -123,6 +148,9 @@ export type AssistantMode = 'auto' | 'answer' | 'guide' | 'assist';
 export const CursorSpeedSchema = z.enum(['instant', 'fast', 'normal', 'slow']);
 export type CursorSpeed = z.infer<typeof CursorSpeedSchema>;
 
+export const ProactiveModeSchema = z.enum(['teaser', 'open']);
+export type ProactiveMode = z.infer<typeof ProactiveModeSchema>;
+
 export const DEFAULT_STARTER_PROMPTS = [
   'How do I install this widget?',
   'Fill out the request form on this page',
@@ -147,6 +175,11 @@ export const WidgetConfigSchema = z.object({
   autoIndexOnLoad: z.boolean().default(true),
   customInstructions: z.string().default(''),
   starterPrompts: z.array(z.string()).default(() => [...DEFAULT_STARTER_PROMPTS]),
+  proactiveEnabled: z.boolean().default(false),
+  proactiveDelaySeconds: z.number().min(1).max(120).default(5),
+  proactiveMessage: z.string().default('Hi! Need help exploring this page or filling out a form?'),
+  proactiveMode: ProactiveModeSchema.default('teaser'),
+  proactiveOncePerSession: z.boolean().default(true),
 });
 export type WidgetConfig = z.infer<typeof WidgetConfigSchema>;
 

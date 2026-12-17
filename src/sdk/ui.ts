@@ -84,6 +84,7 @@ export class WidgetUI {
   public onCrawl: (() => Promise<{ count: number; sources: any[] }>) | null = null;
   public onScreenshotRequest: (() => Promise<AttachmentPayload | null>) | null = null;
   public onAdminAuth: ((action: 'login' | 'logout', password?: string) => Promise<boolean | AdminAuthResponse>) | null = null;
+  public onPanelToggle: ((open: boolean) => void) | null = null;
   public stopGeneration: (() => void) | null = null;
   public latestConfig: any = {};
   public isAdmin: boolean = false;
@@ -95,6 +96,7 @@ export class WidgetUI {
   private panelHeight = 640;
   private isPanelOpen = false;
   private lockoutTimer: any = null;
+  private reopenTimer: any = null;
 
   constructor(
     onSendMessage: (msg: string, attachments?: AttachmentPayload[]) => void,
@@ -130,16 +132,26 @@ export class WidgetUI {
   }
 
   public setWidgetSize(opts: {
-    state?: 'compact' | 'default' | 'expanded' | 'collapsed' | 'open';
+    state?: 'open' | 'close' | 'closed' | 'reopen' | 'compact' | 'default' | 'expanded' | 'collapsed';
     width?: number;
     height?: number;
+    reopenAfterMs?: number;
   }): void {
+    clearTimeout(this.reopenTimer);
+    this.reopenTimer = null;
+
     const state = opts?.state;
-    if (state === 'collapsed') {
+    if (state === 'close' || state === 'closed' || state === 'collapsed') {
       this.togglePanel(false);
+      if (typeof opts.reopenAfterMs === 'number' && !Number.isNaN(opts.reopenAfterMs)) {
+        const clamped = Math.max(300, Math.min(15000, Math.round(opts.reopenAfterMs)));
+        this.reopenTimer = setTimeout(() => {
+          this.togglePanel(true);
+        }, clamped);
+      }
       return;
     }
-    if (state === 'open') {
+    if (state === 'open' || state === 'reopen') {
       this.togglePanel(true);
       return;
     }
@@ -189,6 +201,10 @@ export class WidgetUI {
       resizeBtn.setAttribute('aria-label', resizeBtn.title);
     }
 
+    if (state === 'compact' || state === 'default' || state === 'expanded') {
+      this.togglePanel(true);
+    }
+
     try {
       sessionStorage.setItem(
         'agent_widget_size',
@@ -197,6 +213,45 @@ export class WidgetUI {
     } catch {
       // Ignore
     }
+  }
+
+  public setCurrentPage(page: { path: string; hash?: string; title?: string }) {
+    const pill = this.shadowRoot.getElementById('page-context-pill');
+    if (!pill) return;
+    const loc = `${page.path || '/'}${page.hash || ''}`;
+    pill.textContent = `Viewing ${loc}`;
+    pill.title = page.title ? `${page.title} (${loc})` : loc;
+  }
+
+  public showProactiveCallout(message: string, onOpen: () => void, onDismiss: () => void) {
+    const callout = this.shadowRoot.getElementById('proactive-callout');
+    const textEl = this.shadowRoot.getElementById('proactive-text');
+    const dismissBtn = this.shadowRoot.getElementById('proactive-dismiss');
+    if (!callout || !textEl) return;
+
+    textEl.textContent = message;
+    callout.classList.add('visible');
+
+    callout.onclick = e => {
+      if (dismissBtn && (e.target === dismissBtn || dismissBtn.contains(e.target as Node))) {
+        return;
+      }
+      this.hideProactiveCallout();
+      onOpen();
+    };
+
+    if (dismissBtn) {
+      dismissBtn.onclick = e => {
+        e.stopPropagation();
+        this.hideProactiveCallout();
+        onDismiss();
+      };
+    }
+  }
+
+  public hideProactiveCallout() {
+    const callout = this.shadowRoot.getElementById('proactive-callout');
+    callout?.classList.remove('visible');
   }
 
   public getWidgetSize(): { state: string; width: number; height: number; open: boolean } {
@@ -349,6 +404,28 @@ export class WidgetUI {
           display: flex; justify-content: space-between; align-items: center; flex-shrink: 0;
         }
         .header-left { display: flex; align-items: center; gap: 9px; min-width: 0; }
+        .header-title-wrap { display: flex; flex-direction: column; min-width: 0; }
+        .header-title-row { display: flex; align-items: center; gap: 6px; }
+        .page-context-pill {
+          font-size: 11px; color: var(--text-secondary); white-space: nowrap;
+          overflow: hidden; text-overflow: ellipsis; max-width: 190px; line-height: 1.2;
+        }
+        .proactive-callout {
+          display: none; position: fixed; bottom: 80px; right: 20px; z-index: 999998;
+          width: 280px; max-width: calc(100vw - 40px);
+          background: var(--surface); border: 1px solid var(--border); border-radius: 14px;
+          padding: 12px; box-shadow: 0 12px 32px rgba(9, 9, 11, 0.14);
+          cursor: pointer; flex-direction: column; gap: 6px;
+        }
+        .proactive-callout.visible { display: flex; }
+        .proactive-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+        .proactive-brand { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; color: var(--text-primary); }
+        .proactive-dismiss {
+          background: transparent; border: none; color: var(--text-secondary); cursor: pointer;
+          width: 22px; height: 22px; border-radius: 6px; display: inline-flex; align-items: center; justify-content: center;
+        }
+        .proactive-dismiss:hover { background: var(--surface-subtle); color: var(--text-primary); }
+        .proactive-text { font-size: 12.5px; line-height: 1.45; color: var(--text-primary); }
         .bot-avatar {
           width: 28px; height: 28px; border-radius: 8px;
           background: var(--surface-subtle); border: 1px solid var(--border);
@@ -489,11 +566,6 @@ export class WidgetUI {
         .composer-tool:hover { background: var(--surface-subtle); color: var(--text-primary); }
         .composer-tool.recording { background: #fee2e2; color: #dc2626; animation: pulse 1.2s infinite; }
 
-        .mode-select {
-          border: 1px solid var(--border); background: var(--surface); color: var(--text-secondary);
-          border-radius: 7px; font-size: 11.5px; padding: 3px 6px; outline: none; cursor: pointer;
-        }
-
         .btn-send {
           background: var(--brand-color, #1d4ed8); color: #ffffff; border: none;
           width: 28px; height: 28px; border-radius: 8px; cursor: pointer;
@@ -551,6 +623,7 @@ export class WidgetUI {
         .admin-field label { display: block; font-size: 12px; font-weight: 500; color: var(--text-secondary); margin-bottom: 4px; }
         .admin-field input[type="text"],
         .admin-field input[type="password"],
+        .admin-field input[type="number"],
         .admin-field select,
         .admin-field textarea {
           width: 100%; padding: 6px 9px; border: 1px solid var(--border); border-radius: 7px; font-size: 12.5px; color: var(--text-primary); background: var(--surface);
@@ -573,6 +646,14 @@ export class WidgetUI {
         .source-del { background: none; border: none; color: #dc2626; cursor: pointer; font-size: 11.5px; font-weight: 500; }
       </style>
 
+      <div id="proactive-callout" class="proactive-callout" role="status" aria-live="polite">
+        <div class="proactive-header">
+          <div class="proactive-brand">${ICONS.bot}<span>Little Bob</span></div>
+          <button type="button" id="proactive-dismiss" class="proactive-dismiss" aria-label="Dismiss greeting">${ICONS.x}</button>
+        </div>
+        <div id="proactive-text" class="proactive-text"></div>
+      </div>
+
       <button id="bubble" type="button" aria-label="Open Assistant">
         ${ICONS.botLg}
       </button>
@@ -581,11 +662,16 @@ export class WidgetUI {
         <div class="header">
           <div class="header-left">
             <div class="bot-avatar">${ICONS.bot}</div>
-            <div class="header-title" id="widget-title">Little Bob</div>
-            <button type="button" class="admin-badge" id="admin-badge" title="Admin unlocked, click to lock" aria-label="Admin unlocked, click to lock">
-              ${ICONS.shieldCheck}
-              <span>Admin</span>
-            </button>
+            <div class="header-title-wrap">
+              <div class="header-title-row">
+                <div class="header-title" id="widget-title">Little Bob</div>
+                <button type="button" class="admin-badge" id="admin-badge" title="Admin unlocked, click to lock" aria-label="Admin unlocked, click to lock">
+                  ${ICONS.shieldCheck}
+                  <span>Admin</span>
+                </button>
+              </div>
+              <div class="page-context-pill" id="page-context-pill">Viewing /</div>
+            </div>
           </div>
           <div class="header-right">
             <button type="button" class="btn-icon" id="btn-resize" title="Expand widget" aria-label="Expand widget">${ICONS.maximize}</button>
@@ -629,12 +715,6 @@ export class WidgetUI {
                   <button type="button" class="composer-tool" id="btn-mic" title="Voice input" aria-label="Voice input">${ICONS.mic}</button>
                 </div>
                 <div class="toolbar-right">
-                  <select id="mode-select" class="mode-select" aria-label="Assistant mode">
-                    <option value="auto">Auto</option>
-                    <option value="answer">Answer</option>
-                    <option value="guide">Guide</option>
-                    <option value="assist">Assist</option>
-                  </select>
                   <button type="button" class="btn-send" id="btn-send" aria-label="Send message">${ICONS.arrowUp}</button>
                   <button type="button" class="btn-stop" id="btn-stop" aria-label="Stop generation">${ICONS.square}</button>
                 </div>
@@ -688,6 +768,20 @@ export class WidgetUI {
               <h3>Voice & Vision</h3>
               <div class="admin-field checkbox"><input type="checkbox" id="cfg-voiceEnabled"><label for="cfg-voiceEnabled">Microphone Voice Input</label></div>
               <div class="admin-field checkbox"><input type="checkbox" id="cfg-allowScreenshots"><label for="cfg-allowScreenshots">Allow Page Screenshots</label></div>
+            </div>
+            <div class="admin-group">
+              <h3>Proactive Greeting</h3>
+              <div class="admin-field checkbox"><input type="checkbox" id="cfg-proactiveEnabled"><label for="cfg-proactiveEnabled">Enable Proactive Greeting</label></div>
+              <div class="admin-field"><label for="cfg-proactiveDelaySeconds">Delay (seconds, 1–120)</label><input type="number" id="cfg-proactiveDelaySeconds" min="1" max="120" value="5"></div>
+              <div class="admin-field">
+                <label for="cfg-proactiveMode">Display Mode</label>
+                <select id="cfg-proactiveMode">
+                  <option value="teaser">Pop-up bubble</option>
+                  <option value="open">Open chat panel</option>
+                </select>
+              </div>
+              <div class="admin-field"><label for="cfg-proactiveMessage">Greeting Message</label><input type="text" id="cfg-proactiveMessage" placeholder="Supports {page} and {title}"></div>
+              <div class="admin-field checkbox"><input type="checkbox" id="cfg-proactiveOncePerSession"><label for="cfg-proactiveOncePerSession">Show once per session</label></div>
             </div>
             <div class="admin-group">
               <h3>AI Instructions</h3>
@@ -808,7 +902,6 @@ export class WidgetUI {
     const adminBadge = this.shadowRoot.getElementById('admin-badge');
     const btnAdminLogout = this.shadowRoot.getElementById('btn-admin-logout');
     const input = this.shadowRoot.getElementById('composer-input') as HTMLTextAreaElement;
-    const modeSelect = this.shadowRoot.getElementById('mode-select') as HTMLSelectElement;
     const btnSend = this.shadowRoot.getElementById('btn-send');
     const btnStop = this.shadowRoot.getElementById('btn-stop');
     const btnAttach = this.shadowRoot.getElementById('btn-attach');
@@ -833,12 +926,6 @@ export class WidgetUI {
     btnNew?.addEventListener('click', () => {
       const w = (window as any).WebsiteAgent;
       if (w) w.resetPrivateSession();
-    });
-
-    modeSelect?.addEventListener('change', () => {
-      const nextMode = (modeSelect.value || 'auto') as AssistantMode;
-      this.mode = nextMode;
-      this.onModeChange(nextMode);
     });
 
     const performLogout = async () => {
@@ -1163,6 +1250,11 @@ export class WidgetUI {
         pauseOnClose: (this.shadowRoot.getElementById('cfg-pauseOnClose') as HTMLInputElement)?.checked ?? true,
         voiceEnabled: (this.shadowRoot.getElementById('cfg-voiceEnabled') as HTMLInputElement)?.checked ?? true,
         allowScreenshots: (this.shadowRoot.getElementById('cfg-allowScreenshots') as HTMLInputElement)?.checked ?? true,
+        proactiveEnabled: (this.shadowRoot.getElementById('cfg-proactiveEnabled') as HTMLInputElement)?.checked ?? false,
+        proactiveDelaySeconds: Math.max(1, Math.min(120, Number((this.shadowRoot.getElementById('cfg-proactiveDelaySeconds') as HTMLInputElement)?.value ?? 5) || 5)),
+        proactiveMode: ((this.shadowRoot.getElementById('cfg-proactiveMode') as HTMLSelectElement)?.value || 'teaser') as 'teaser' | 'open',
+        proactiveMessage: (this.shadowRoot.getElementById('cfg-proactiveMessage') as HTMLInputElement)?.value || 'Hi! Need help exploring this page or filling out a form?',
+        proactiveOncePerSession: (this.shadowRoot.getElementById('cfg-proactiveOncePerSession') as HTMLInputElement)?.checked ?? true,
         customInstructions: (this.shadowRoot.getElementById('cfg-customInstructions') as HTMLTextAreaElement)?.value || '',
         excludeSelectors: (this.shadowRoot.getElementById('cfg-excludeSelectors') as HTMLInputElement)?.value || '',
         redactSelectors: (this.shadowRoot.getElementById('cfg-redactSelectors') as HTMLInputElement)?.value || '',
@@ -1268,6 +1360,12 @@ export class WidgetUI {
     setChecked('cfg-pauseOnClose', getBool(cfg.pauseOnClose, true));
     setChecked('cfg-voiceEnabled', getBool(cfg.voiceEnabled, true));
     setChecked('cfg-allowScreenshots', getBool(cfg.allowScreenshots, true));
+    setChecked('cfg-proactiveEnabled', getBool(cfg.proactiveEnabled, false));
+    setChecked('cfg-proactiveOncePerSession', getBool(cfg.proactiveOncePerSession, true));
+
+    setValue('cfg-proactiveDelaySeconds', String(typeof cfg.proactiveDelaySeconds === 'number' ? cfg.proactiveDelaySeconds : 5));
+    setValue('cfg-proactiveMode', cfg.proactiveMode || 'teaser');
+    setValue('cfg-proactiveMessage', cfg.proactiveMessage || 'Hi! Need help exploring this page or filling out a form?');
 
     setValue('cfg-cursorSpeed', cfg.cursorSpeed || 'normal');
     const ms = typeof cfg.cursorDurationMs === 'number' ? cfg.cursorDurationMs : 750;
@@ -1301,6 +1399,8 @@ export class WidgetUI {
   }
 
   public togglePanel(force?: boolean) {
+    clearTimeout(this.reopenTimer);
+    this.reopenTimer = null;
     const panel = this.shadowRoot.getElementById('panel');
     const bubble = this.shadowRoot.getElementById('bubble');
     if (force === undefined) {
@@ -1311,10 +1411,19 @@ export class WidgetUI {
       if (force) panel?.classList.add('open');
       else panel?.classList.remove('open');
     }
+    if (this.isPanelOpen) {
+      this.hideProactiveCallout();
+    }
     if (bubble) {
       bubble.innerHTML = this.isPanelOpen ? ICONS.x : ICONS.botLg;
       bubble.setAttribute('aria-label', this.isPanelOpen ? 'Close Assistant' : 'Open Assistant');
     }
+    try {
+      sessionStorage.setItem('agent_panel_open', this.isPanelOpen ? 'true' : 'false');
+    } catch {
+      // Ignore
+    }
+    this.onPanelToggle?.(this.isPanelOpen);
   }
 
   private attachMessageActions(div: HTMLElement, rawText: string) {

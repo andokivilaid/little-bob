@@ -6,6 +6,8 @@ import {
   WidgetConfigSchema,
   DEFAULT_WIDGET_CONFIG,
   SiteMapEntry,
+  PageContext,
+  PageTrailEntry,
 } from '../shared/contracts';
 import fs from 'fs';
 import os from 'os';
@@ -175,9 +177,13 @@ export interface SessionState {
     url: string;
   };
   history?: Array<{ role: 'user' | 'assistant'; text: string }>;
+  currentPage?: PageContext;
+  pageTrail?: PageTrailEntry[];
+  lastMessagePageUrl?: string;
 }
 
 const MAX_SESSION_HISTORY = 40;
+const MAX_PAGE_TRAIL = 10;
 const sessions = new Map<string, SessionState>();
 export const sessionStore = {
   get: (sessionId: string) => {
@@ -193,6 +199,9 @@ export const sessionStore = {
       adminLastActiveAt: undefined,
       lastScreenshot: undefined,
       history: undefined,
+      currentPage: undefined,
+      pageTrail: undefined,
+      lastMessagePageUrl: undefined,
     });
   },
   update: (sessionId: string, state: Partial<SessionState>) => {
@@ -200,6 +209,9 @@ export const sessionStore = {
     Object.assign(s, state);
     if (Array.isArray(s.history) && s.history.length > MAX_SESSION_HISTORY) {
       s.history = s.history.slice(-MAX_SESSION_HISTORY);
+    }
+    if (Array.isArray(s.pageTrail) && s.pageTrail.length > MAX_PAGE_TRAIL) {
+      s.pageTrail = s.pageTrail.slice(-MAX_PAGE_TRAIL);
     }
   }
 };

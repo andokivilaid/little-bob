@@ -27,6 +27,7 @@ const INSTALL_SNIPPET = `<script defer src="/sdk/v1/widget.js" data-project-id="
 const PROJECT_ID = 'little_bob_site';
 
 type CursorSpeed = 'instant' | 'fast' | 'normal' | 'slow';
+type ProactiveMode = 'teaser' | 'open';
 
 type WidgetConfig = {
   widgetTitle: string;
@@ -41,6 +42,11 @@ type WidgetConfig = {
   excludeSelectors: string;
   redactSelectors: string;
   customInstructions: string;
+  proactiveEnabled: boolean;
+  proactiveDelaySeconds: number;
+  proactiveMessage: string;
+  proactiveMode: ProactiveMode;
+  proactiveOncePerSession: boolean;
 };
 
 type Source = {
@@ -86,6 +92,11 @@ const CONFIG_DEFAULTS: WidgetConfig = {
   excludeSelectors: '',
   redactSelectors: '',
   customInstructions: '',
+  proactiveEnabled: false,
+  proactiveDelaySeconds: 5,
+  proactiveMessage: 'Hi! Need help exploring this page or filling out a form?',
+  proactiveMode: 'teaser',
+  proactiveOncePerSession: true,
 };
 
 /* ------------------------------------------------------------------ */
@@ -639,14 +650,18 @@ function OverviewTab({
     e.preventDefault();
     setSaving(true);
     try {
+      const payload: WidgetConfig = {
+        ...draft,
+        proactiveDelaySeconds: Math.min(120, Math.max(1, Math.round(Number(draft.proactiveDelaySeconds) || 5))),
+      };
       const res = await fetch('/api/v1/admin/overview', {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(draft),
+        body: JSON.stringify(payload),
       });
       const json = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(json?.error || 'Save failed');
-      const updated = json.config || draft;
+      const updated = json.config || payload;
       widgetInstances().forEach((w) => w?.setConfig?.(updated));
       setSaved('ok');
       await refresh();
@@ -729,6 +744,66 @@ function OverviewTab({
               <Toggle id="cfg-confirm" label="Require submit confirmation" description="Ask the visitor before a form is submitted." checked={draft.requireConfirmation} onChange={(v) => set('requireConfirmation', v)} />
               <Toggle id="cfg-voice" label="Microphone voice input" description="Let visitors ask questions with their microphone." checked={draft.voiceEnabled} onChange={(v) => set('voiceEnabled', v)} />
               <Toggle id="cfg-shots" label="Allow screenshots" checked={draft.allowScreenshots} onChange={(v) => set('allowScreenshots', v)} />
+            </div>
+
+            <div className="space-y-4 rounded-lg border border-zinc-200 bg-zinc-50/50 p-4">
+              <div className="flex items-center justify-between gap-3">
+                <p className="text-[13px] font-semibold text-zinc-950">Proactive Greeting</p>
+                <Badge tone={draft.proactiveEnabled ? 'green' : 'zinc'}>
+                  {draft.proactiveEnabled ? `Active · ${draft.proactiveDelaySeconds}s` : 'Off'}
+                </Badge>
+              </div>
+              <div className="divide-y divide-zinc-200/70 rounded-lg border border-zinc-200 bg-white px-4">
+                <Toggle
+                  id="cfg-proactive-enabled"
+                  label="Proactive greeting"
+                  description="Automatically greet visitors after they spend time on a page."
+                  checked={draft.proactiveEnabled}
+                  onChange={(v) => set('proactiveEnabled', v)}
+                />
+                <Toggle
+                  id="cfg-proactive-once"
+                  label="Show once per session"
+                  description="Only greet a visitor once during their visit."
+                  checked={draft.proactiveOncePerSession}
+                  onChange={(v) => set('proactiveOncePerSession', v)}
+                />
+              </div>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Field label="Delay (seconds)" htmlFor="cfg-proactive-delay" hint="Between 1 and 120 seconds.">
+                  <input
+                    id="cfg-proactive-delay"
+                    type="number"
+                    min={1}
+                    max={120}
+                    className={inputClass}
+                    value={draft.proactiveDelaySeconds}
+                    onChange={(e) => {
+                      const val = Number(e.target.value);
+                      set('proactiveDelaySeconds', Number.isFinite(val) ? val : 1);
+                    }}
+                  />
+                </Field>
+                <Field label="Display style" htmlFor="cfg-proactive-mode">
+                  <select
+                    id="cfg-proactive-mode"
+                    className={inputClass}
+                    value={draft.proactiveMode}
+                    onChange={(e) => set('proactiveMode', e.target.value as ProactiveMode)}
+                  >
+                    <option value="teaser">Pop-up bubble above icon</option>
+                    <option value="open">Open chat panel automatically</option>
+                  </select>
+                </Field>
+              </div>
+              <Field label="Proactive message" htmlFor="cfg-proactive-message" hint="Supports {page} and {title} placeholders.">
+                <input
+                  id="cfg-proactive-message"
+                  className={inputClass}
+                  value={draft.proactiveMessage}
+                  onChange={(e) => set('proactiveMessage', e.target.value)}
+                />
+              </Field>
             </div>
 
             <div className="grid gap-4 sm:grid-cols-2">

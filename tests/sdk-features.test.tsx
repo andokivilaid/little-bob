@@ -103,6 +103,34 @@ describe('Wave 2B SDK & Widget Features', () => {
 
       expect(snap.siteLinks).toBeDefined();
       expect(snap.siteLinks?.map(l => l.path)).toEqual(['/faq', '/conditions']);
+      expect(snap.hash).toBe('');
+    });
+
+    it('collects hash and sectionAnchors for visible [id] sections and headings', () => {
+      Object.defineProperty(window, 'location', {
+        value: {
+          href: 'https://example.com/#sandbox',
+          origin: 'https://example.com',
+          pathname: '/',
+          hash: '#sandbox',
+        },
+        writable: true,
+      });
+
+      document.body.innerHTML = `
+        <section id="sandbox">
+          <h2>Live Form Sandbox</h2>
+        </section>
+        <h3 id="faq">Frequently Asked Questions</h3>
+        <div id="website-agent-widget"><section id="ignored-sec"><h2>Hidden</h2></section></div>
+      `;
+
+      const snap = collectSnapshot();
+      expect(snap.hash).toBe('#sandbox');
+      expect(snap.sectionAnchors).toEqual([
+        { id: 'sandbox', text: 'Live Form Sandbox', hash: '#sandbox' },
+        { id: 'faq', text: 'Frequently Asked Questions', hash: '#faq' },
+      ]);
     });
   });
 
@@ -198,10 +226,15 @@ describe('Wave 2B SDK & Widget Features', () => {
       expect(root.getElementById('btn-resize')).not.toBeNull();
       expect(root.querySelectorAll('.icon-bot').length).toBeGreaterThanOrEqual(3);
 
-      // Zero TTS controls
+      // Zero TTS controls & zero manual mode selector
       expect(root.getElementById('btn-autospeak')).toBeNull();
       expect(root.getElementById('cfg-autoSpeak')).toBeNull();
       expect(root.getElementById('cfg-voiceRate')).toBeNull();
+      expect(root.getElementById('mode-select')).toBeNull();
+
+      // Page context pill
+      ui.setCurrentPage({ path: '/console', hash: '#logs', title: 'Admin Console' });
+      expect(root.getElementById('page-context-pill')?.textContent).toBe('Viewing /console#logs');
 
       ui.addAttachment({
         id: 'att_1',
@@ -216,7 +249,8 @@ describe('Wave 2B SDK & Widget Features', () => {
 
       // Resize API & button toggle
       ui.setWidgetSize({ state: 'compact' });
-      expect(ui.getWidgetSize()).toMatchObject({ state: 'compact', width: 340, height: 420 });
+      expect(ui.getWidgetSize()).toMatchObject({ state: 'compact', width: 340, height: 420, open: true });
+      expect(sessionStorage.getItem('agent_panel_open')).toBe('true');
 
       (root.getElementById('btn-resize') as HTMLElement).click();
       expect(ui.getWidgetSize().state).toBe('expanded');
@@ -225,6 +259,37 @@ describe('Wave 2B SDK & Widget Features', () => {
       (root.getElementById('btn-resize') as HTMLElement).click();
       expect(ui.getWidgetSize()).toMatchObject({ state: 'default', width: 420, height: 640 });
 
+      ui.setWidgetSize({ state: 'close' });
+      expect(ui.getWidgetSize().open).toBe(false);
+      expect(sessionStorage.getItem('agent_panel_open')).toBe('false');
+
+      ui.setWidgetSize({ state: 'reopen' });
+      expect(ui.getWidgetSize().open).toBe(true);
+      expect(sessionStorage.getItem('agent_panel_open')).toBe('true');
+
+      vi.useFakeTimers();
+      ui.setWidgetSize({ state: 'closed', reopenAfterMs: 1200 });
+      expect(ui.getWidgetSize().open).toBe(false);
+      vi.advanceTimersByTime(1200);
+      expect(ui.getWidgetSize().open).toBe(true);
+      vi.useRealTimers();
+
+      // Proactive callout
+      const onOpenSpy = vi.fn();
+      const onDismissSpy = vi.fn();
+      ui.showProactiveCallout('Need help on /?', onOpenSpy, onDismissSpy);
+      const callout = root.getElementById('proactive-callout')!;
+      expect(callout.classList.contains('visible')).toBe(true);
+      expect(root.getElementById('proactive-text')?.textContent).toBe('Need help on /?');
+      callout.click();
+      expect(onOpenSpy).toHaveBeenCalledTimes(1);
+      expect(callout.classList.contains('visible')).toBe(false);
+
+      ui.showProactiveCallout('Second greeting', onOpenSpy, onDismissSpy);
+      (root.getElementById('proactive-dismiss') as HTMLElement).click();
+      expect(onDismissSpy).toHaveBeenCalledTimes(1);
+      expect(callout.classList.contains('visible')).toBe(false);
+
       ui.setAdminState(true);
       expect(root.getElementById('admin-badge')?.style.display).toBe('inline-flex');
       expect(root.getElementById('cfg-cursorSpeed')).not.toBeNull();
@@ -232,6 +297,11 @@ describe('Wave 2B SDK & Widget Features', () => {
       expect(root.getElementById('cfg-voiceEnabled')).not.toBeNull();
       expect(root.getElementById('cfg-allowScreenshots')).not.toBeNull();
       expect(root.getElementById('cfg-customInstructions')).not.toBeNull();
+      expect(root.getElementById('cfg-proactiveEnabled')).not.toBeNull();
+      expect(root.getElementById('cfg-proactiveDelaySeconds')).not.toBeNull();
+      expect(root.getElementById('cfg-proactiveMode')).not.toBeNull();
+      expect(root.getElementById('cfg-proactiveMessage')).not.toBeNull();
+      expect(root.getElementById('cfg-proactiveOncePerSession')).not.toBeNull();
       expect(root.getElementById('btn-upload-knowledge')).not.toBeNull();
     });
   });
@@ -276,6 +346,59 @@ describe('Wave 2B SDK & Widget Features', () => {
       );
       expect(res.status).toBe('success');
       expect(resizeSpy).toHaveBeenCalledWith({ state: 'compact' });
+    });
+
+    it('handles same-page #hash navigation without reloading and blocks cross-origin navigation', async () => {
+      Object.defineProperty(window, 'location', {
+        value: {
+          href: 'https://example.com/',
+          origin: 'https://example.com',
+          pathname: '/',
+          search: '',
+          hash: '',
+          assign: vi.fn(),
+        },
+        writable: true,
+      });
+
+      document.body.innerHTML = `<section id="faq"><h2>FAQ</h2></section>`;
+      const faqEl = document.getElementById('faq')!;
+      faqEl.scrollIntoView = vi.fn();
+
+      const samePageRes = await executeAction(
+        {
+          actionId: 'a3',
+          taskId: 't3',
+          documentId: 'doc1',
+          navigationId: 'nav1',
+          expectedRevision: 1,
+          type: 'navigate',
+          arguments: { url: 'https://example.com/#faq' },
+          expectedOutcome: 'Scrolled to #faq',
+          summary: 'Scroll to FAQ section',
+        },
+        async () => true
+      );
+      expect(samePageRes.status).toBe('success');
+      expect(faqEl.scrollIntoView).toHaveBeenCalled();
+      expect(window.location.assign).not.toHaveBeenCalled();
+
+      const crossOriginRes = await executeAction(
+        {
+          actionId: 'a4',
+          taskId: 't4',
+          documentId: 'doc1',
+          navigationId: 'nav1',
+          expectedRevision: 1,
+          type: 'navigate',
+          arguments: { url: 'https://evil.example.org/phish' },
+          expectedOutcome: 'Blocked',
+          summary: 'Navigate external',
+        },
+        async () => true
+      );
+      expect(crossOriginRes.status).toBe('blocked');
+      expect(crossOriginRes.error).toContain('Cross-origin');
     });
   });
 });

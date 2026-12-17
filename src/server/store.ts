@@ -7,13 +7,35 @@ import {
   SiteMapEntry,
 } from '../shared/contracts';
 import fs from 'fs';
+import os from 'os';
 import path from 'path';
 
 const isTestEnv = process.env.NODE_ENV === 'test' || !!process.env.VITEST;
-const dataDir = path.join(process.cwd(), '.data');
-if (!isTestEnv && !fs.existsSync(dataDir)) {
-  fs.mkdirSync(dataDir, { recursive: true });
+const bundledDataDir = path.join(process.cwd(), '.data');
+const bundledStorePath = path.join(bundledDataDir, 'store.json');
+const tmpDataDir = path.join(os.tmpdir(), 'website-agent-data');
+const tmpStorePath = path.join(tmpDataDir, 'store.json');
+
+function isDirWritable(dirPath: string): boolean {
+  try {
+    if (!fs.existsSync(dirPath)) {
+      fs.mkdirSync(dirPath, { recursive: true });
+    }
+    fs.accessSync(dirPath, fs.constants.W_OK);
+    return true;
+  } catch {
+    return false;
+  }
 }
+
+function resolveWriteStorePath(): string {
+  if (process.env.VERCEL || !isDirWritable(bundledDataDir)) {
+    return tmpStorePath;
+  }
+  return bundledStorePath;
+}
+
+const writeStorePath = isTestEnv ? bundledStorePath : resolveWriteStorePath();
 
 interface StoreData {
   sources: SourceRecord[];
@@ -25,7 +47,6 @@ interface StoreData {
   adminPasswordHash?: string;
 }
 
-const storePath = path.join(dataDir, 'store.json');
 let store: StoreData = {
   sources: [],
   jobs: [],
@@ -34,30 +55,45 @@ let store: StoreData = {
   siteMap: [],
 };
 
-if (!isTestEnv && fs.existsSync(storePath)) {
-  try {
-    const loaded = JSON.parse(fs.readFileSync(storePath, 'utf-8'));
-    store = {
-      sources: Array.isArray(loaded.sources) ? loaded.sources : [],
-      jobs: Array.isArray(loaded.jobs) ? loaded.jobs : [],
-      logs: Array.isArray(loaded.logs) ? loaded.logs : [],
-      fileSearchStoreName: typeof loaded.fileSearchStoreName === 'string' ? loaded.fileSearchStoreName : undefined,
-      siteMap: Array.isArray(loaded.siteMap) ? loaded.siteMap : [],
-      adminPasswordHash: typeof loaded.adminPasswordHash === 'string' ? loaded.adminPasswordHash : undefined,
-      config: {
-        ...DEFAULT_WIDGET_CONFIG,
-        ...loaded.config,
-        starterPrompts: Array.isArray(loaded.config?.starterPrompts)
-          ? loaded.config.starterPrompts
-          : [...DEFAULT_WIDGET_CONFIG.starterPrompts],
-      },
-    };
-  } catch {}
+if (!isTestEnv) {
+  const initialReadPath =
+    writeStorePath !== bundledStorePath && fs.existsSync(writeStorePath)
+      ? writeStorePath
+      : fs.existsSync(bundledStorePath)
+        ? bundledStorePath
+        : null;
+
+  if (initialReadPath) {
+    try {
+      const loaded = JSON.parse(fs.readFileSync(initialReadPath, 'utf-8'));
+      store = {
+        sources: Array.isArray(loaded.sources) ? loaded.sources : [],
+        jobs: Array.isArray(loaded.jobs) ? loaded.jobs : [],
+        logs: Array.isArray(loaded.logs) ? loaded.logs : [],
+        fileSearchStoreName: typeof loaded.fileSearchStoreName === 'string' ? loaded.fileSearchStoreName : undefined,
+        siteMap: Array.isArray(loaded.siteMap) ? loaded.siteMap : [],
+        adminPasswordHash: typeof loaded.adminPasswordHash === 'string' ? loaded.adminPasswordHash : undefined,
+        config: {
+          ...DEFAULT_WIDGET_CONFIG,
+          ...loaded.config,
+          starterPrompts: Array.isArray(loaded.config?.starterPrompts)
+            ? loaded.config.starterPrompts
+            : [...DEFAULT_WIDGET_CONFIG.starterPrompts],
+        },
+      };
+    } catch {}
+  }
 }
 
 function saveStore() {
   if (isTestEnv) return;
-  fs.writeFileSync(storePath, JSON.stringify(store, null, 2));
+  try {
+    const dir = path.dirname(writeStorePath);
+    if (!fs.existsSync(dir)) {
+      fs.mkdirSync(dir, { recursive: true });
+    }
+    fs.writeFileSync(writeStorePath, JSON.stringify(store, null, 2));
+  } catch {}
 }
 
 export const db = {

@@ -3,51 +3,139 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Embed Demo - Pure Static HTML</title>
-    <script defer src="/sdk/v1/widget.js" data-project-id="site_demo_nordic_travel"></script>
+    <title>Static HTML Embed Demo — Website Agent</title>
+    <link rel="icon" href="/icon.svg" type="image/svg+xml">
+    <script defer src="/sdk/v1/widget.js" data-project-id="static_html_demo"></script>
     <style>
-        body { font-family: sans-serif; padding: 2rem; max-width: 800px; margin: auto; }
-        h1 { color: #333; }
-        .form-group { margin-bottom: 1rem; }
-        label { display: block; margin-bottom: 0.5rem; font-weight: bold; }
-        input, select { padding: 0.5rem; width: 100%; max-width: 400px; }
-        button.submit-btn { padding: 0.75rem 1.5rem; background: #10b981; color: white; border: none; cursor: pointer; border-radius: 4px; }
-        .private-notes { padding: 1rem; background: #fee2e2; border: 1px solid #ef4444; margin-bottom: 1rem; }
+        :root {
+            --canvas: #faf9f7;
+            --card: #ffffff;
+            --ink: #0b0d12;
+            --muted: #525866;
+            --line: #e4e6eb;
+            --accent: #1d4ed8;
+        }
+        * { box-sizing: border-box; }
+        body {
+            margin: 0;
+            background: var(--canvas);
+            color: var(--ink);
+            font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+            -webkit-font-smoothing: antialiased;
+        }
+        .wrap { max-width: 720px; margin: 0 auto; padding: 2rem 1.25rem 6rem; }
+        header { display: flex; justify-content: space-between; align-items: center; padding-bottom: 1.25rem; border-bottom: 1px solid var(--line); font-size: 0.875rem; }
+        header a { color: var(--muted); text-decoration: none; }
+        header a:hover { color: var(--ink); }
+        .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.75rem; color: var(--muted); }
+        h1 { margin: 3rem 0 0.75rem; font-size: clamp(2rem, 5vw, 2.75rem); line-height: 1.05; letter-spacing: -0.035em; }
+        .lead { margin: 0 0 2.5rem; color: var(--muted); font-size: 1.05rem; line-height: 1.6; max-width: 36rem; }
+        form { background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 2rem; }
+        .row { display: grid; gap: 1rem; grid-template-columns: 1fr 1fr; }
+        @media (max-width: 560px) { .row { grid-template-columns: 1fr; } form { padding: 1.25rem; } }
+        .form-group { margin-bottom: 1.15rem; }
+        label { display: block; margin-bottom: 0.4rem; font-size: 0.82rem; font-weight: 600; }
+        input, select, textarea {
+            width: 100%; padding: 0.7rem 0.85rem;
+            border: 1px solid var(--line); border-radius: 10px; background: #fff;
+            color: var(--ink); font: inherit; font-size: 0.92rem;
+            transition: border-color 150ms ease, box-shadow 150ms ease;
+        }
+        textarea { min-height: 96px; resize: vertical; }
+        input::placeholder, textarea::placeholder { color: #9aa0ab; }
+        input:focus, select:focus, textarea:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px rgba(29, 78, 216, 0.14); }
+        .check { display: flex; align-items: center; gap: 0.55rem; font-weight: 400; font-size: 0.9rem; cursor: pointer; }
+        .check input { width: auto; accent-color: var(--accent); }
+        .hint { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; }
+        .hint span { font-size: 0.72rem; color: var(--muted); font-weight: 400; }
+        .private { border: 1px dashed #c9cdd4; background: var(--canvas); border-radius: 12px; padding: 1rem; margin-bottom: 1.15rem; }
+        button.submit-btn {
+            width: 100%; height: 2.9rem; margin-top: 0.5rem;
+            border: none; border-radius: 10px; cursor: pointer;
+            background: var(--ink); color: #fff; font: inherit; font-weight: 600; font-size: 0.92rem;
+            transition: background 150ms ease;
+        }
+        button.submit-btn:hover { background: var(--accent); }
+        footer { margin-top: 2rem; font-size: 0.8rem; color: var(--muted); }
+        #thanks { display: none; background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 2rem; }
+        #thanks h2 { margin: 0 0 0.5rem; letter-spacing: -0.03em; }
     </style>
 </head>
 <body>
-    <h1>Travel Booking Demo</h1>
-    <p>This is a pure static HTML page (no React, no Next.js). The agent is embedded via a single script tag.</p>
-    
-    <div class="private-notes">
-        <strong>Private Admin Notes:</strong> Do not share these notes with customers.
-        <input type="text" value="Secret code: 12345" />
-    </div>
+    <div class="wrap">
+        <header>
+            <a href="/">&larr; Website Agent</a>
+            <span class="mono">static HTML · no framework</span>
+        </header>
 
-    <form id="booking-form" action="javascript:alert('Form Submitted!')">
-        <div class="form-group">
-            <label for="fullName">Full Name</label>
-            <input type="text" id="fullName" name="fullName" placeholder="John Doe" required />
+        <h1>Contact our team</h1>
+        <p class="lead">This page is plain HTML with no React and no build step. The assistant is added with a single script tag. Ask it to fill in the form for you.</p>
+
+        <form id="inquiry-form">
+            <div class="row">
+                <div class="form-group">
+                    <label for="fullName">Full name</label>
+                    <input type="text" id="fullName" name="fullName" placeholder="Jane Doe" autocomplete="name" required />
+                </div>
+                <div class="form-group">
+                    <label for="email">Email</label>
+                    <input type="email" id="email" name="email" placeholder="jane@company.com" autocomplete="email" required />
+                </div>
+            </div>
+            <div class="row">
+                <div class="form-group">
+                    <label for="company">Company</label>
+                    <input type="text" id="company" name="company" placeholder="Company Ltd" />
+                </div>
+                <div class="form-group">
+                    <label for="topic">Topic</label>
+                    <select id="topic" name="topic" required>
+                        <option value="">Choose a topic…</option>
+                        <option value="sales">Sales</option>
+                        <option value="support">Support</option>
+                        <option value="partnership">Partnership</option>
+                    </select>
+                </div>
+            </div>
+            <div class="form-group">
+                <label for="message">Message</label>
+                <textarea id="message" name="message" placeholder="How can we help?"></textarea>
+            </div>
+            <div class="form-group">
+                <div class="hint">
+                    <label for="accountNumber">Account number</label>
+                    <span>Never sent to the assistant</span>
+                </div>
+                <input type="text" id="accountNumber" name="accountNumber" placeholder="ACC-0000-0000" autocomplete="off" data-agent-redact="value" />
+            </div>
+            <div class="private" data-agent-ignore>
+                <div class="hint">
+                    <label for="staffNotes">Staff notes</label>
+                    <span>Hidden from the assistant</span>
+                </div>
+                <input type="text" id="staffNotes" name="staffNotes" placeholder="Internal only" />
+            </div>
+            <div class="form-group">
+                <label class="check">
+                    <input type="checkbox" name="newsletter" value="yes" /> Send me product updates
+                </label>
+            </div>
+            <button type="submit" id="submit-btn" class="submit-btn">Send message</button>
+        </form>
+
+        <div id="thanks" role="status">
+            <h2>Message sent</h2>
+            <p class="lead" style="margin:0">Thanks. We will reply by email soon.</p>
         </div>
-        <div class="form-group">
-            <label for="personalId">Personal ID / SSN</label>
-            <input type="text" id="ssn" name="ssn" placeholder="SSN-XXX-XX" />
-        </div>
-        <div class="form-group">
-            <label for="destination">Destination</label>
-            <select id="destination" name="destination" required>
-                <option value="">Select a destination...</option>
-                <option value="japan">Japan</option>
-                <option value="iceland">Iceland</option>
-                <option value="new_zealand">New Zealand</option>
-            </select>
-        </div>
-        <div class="form-group">
-            <label>
-                <input type="checkbox" name="comprehensive" value="yes" /> Include Comprehensive Insurance
-            </label>
-        </div>
-        <button type="submit" class="submit-btn">Complete Booking</button>
-    </form>
+
+        <footer>Licensed under GNU AGPL-3.0</footer>
+    </div>
+    <script>
+        document.getElementById('inquiry-form').addEventListener('submit', function (event) {
+            event.preventDefault();
+            this.style.display = 'none';
+            document.getElementById('thanks').style.display = 'block';
+        });
+    </script>
 </body>
 </html>

@@ -35,11 +35,12 @@ if ((window as any).__WEBSITE_AGENT_MOUNTED__) {
     private abortController: AbortController | null = null;
 
     constructor() {
-      const script = document.currentScript as HTMLScriptElement | null;
+      const script =
+        (document.currentScript as HTMLScriptElement | null) ||
+        (document.querySelector('script[src*="widget.js"]') as HTMLScriptElement | null);
       this.projectId =
         script?.getAttribute('data-project-id') ||
-        document.querySelector('script[src*="widget.js"]')?.getAttribute('data-project-id') ||
-        'site_demo_nordic_travel';
+        'website_agent_site';
 
       const scriptSrc = script?.src;
       this.apiBase =

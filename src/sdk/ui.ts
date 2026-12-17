@@ -57,7 +57,7 @@ export class WidgetUI {
   constructor(
     onSendMessage: (msg: string, attachments?: AttachmentPayload[]) => void,
     onModeChange: (mode: AssistantMode) => void,
-    public projectId: string = 'site_demo_nordic_travel',
+    public projectId: string = 'website_agent_site',
     public apiBase: string = ''
   ) {
     this.onSendMessage = onSendMessage;
@@ -157,6 +157,17 @@ export class WidgetUI {
         pinInput.disabled = false;
         pinInput.value = '';
       }
+      const tabs = this.shadowRoot.getElementById('tabs');
+      tabs?.classList.remove('visible');
+      const tabBtns = this.shadowRoot.querySelectorAll('.tab-btn');
+      tabBtns.forEach(b => b.classList.remove('active'));
+      if (tabBtns[0]) tabBtns[0].classList.add('active');
+      this.shadowRoot.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+      this.shadowRoot.getElementById('chat-tab')?.classList.add('active');
+    }
+
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('website-agent:admin-change', { detail: { isAdmin } }));
     }
   }
 
@@ -172,7 +183,7 @@ export class WidgetUI {
     this.shadowRoot.innerHTML = `
       <style>
         :host {
-          --brand-color: #2563eb;
+          --brand-color: #1d4ed8;
           --surface: #ffffff;
           --surface-muted: #f8fafc;
           --border-subtle: rgba(15, 23, 42, 0.08);
@@ -183,7 +194,7 @@ export class WidgetUI {
         #bubble {
           position: fixed; bottom: 24px; right: 24px;
           width: 56px; height: 56px; border-radius: 28px;
-          background: var(--brand-color, #2563eb); color: white;
+          background: var(--brand-color, #1d4ed8); color: white;
           display: flex; align-items: center; justify-content: center;
           cursor: pointer; border: none;
           box-shadow: 0 12px 28px rgba(15, 23, 42, 0.22);
@@ -465,7 +476,8 @@ export class WidgetUI {
           <div class="admin-content" id="admin-settings" style="display:none;">
             <div class="admin-group">
               <h3>Status</h3>
-              <div class="admin-field"><label>Active Model</label><input type="text" id="cfg-modelName" value="Google Gemini Interactions API" disabled style="background:#f1f5f9; color:#64748b;"></div>
+              <div class="admin-field"><label>AI Engine</label><input type="text" id="cfg-modelName" value="Active" disabled style="background:#f1f5f9; color:#64748b;"></div>
+              <div class="admin-field"><label>Site Index</label><input type="text" id="cfg-siteIndex" value="Ready" disabled style="background:#f1f5f9; color:#64748b;"></div>
               <div class="admin-field"><label>Current Origin</label><input type="text" id="cfg-origin" disabled style="background:#f1f5f9; color:#64748b;"></div>
             </div>
             <div class="admin-group">
@@ -917,7 +929,7 @@ export class WidgetUI {
       const cfg = {
         widgetTitle: (this.shadowRoot.getElementById('cfg-widgetTitle') as HTMLInputElement)?.value || 'Assistant',
         welcomeMessage: (this.shadowRoot.getElementById('cfg-welcomeMessage') as HTMLInputElement)?.value || 'How can I help you today?',
-        brandColor: (this.shadowRoot.getElementById('cfg-brandColor') as HTMLInputElement)?.value || '#2563eb',
+        brandColor: (this.shadowRoot.getElementById('cfg-brandColor') as HTMLInputElement)?.value || '#1d4ed8',
         animatedCursor: (this.shadowRoot.getElementById('cfg-animatedCursor') as HTMLInputElement)?.checked ?? true,
         cursorSpeed: ((this.shadowRoot.getElementById('cfg-cursorSpeed') as HTMLSelectElement)?.value || 'normal') as any,
         cursorDurationMs: Number((this.shadowRoot.getElementById('cfg-cursorDurationMs') as HTMLInputElement)?.value ?? 750),
@@ -966,7 +978,11 @@ export class WidgetUI {
       const data = await res.json();
       if (data.config) this.applyConfig(data.config);
       const modelInput = this.shadowRoot.getElementById('cfg-modelName') as HTMLInputElement | null;
-      if (modelInput && data.modelName) modelInput.value = data.modelName;
+      if (modelInput) modelInput.value = 'Active';
+      const indexInput = this.shadowRoot.getElementById('cfg-siteIndex') as HTMLInputElement | null;
+      if (indexInput) {
+        indexInput.value = data.fileSearchStoreName || (Array.isArray(data.sources) && data.sources.length > 0) ? 'Connected' : 'Ready';
+      }
       if (Array.isArray(data.sources)) this.renderAdminSources(data.sources);
       this.populateAdmin();
     } catch {
@@ -1044,7 +1060,7 @@ export class WidgetUI {
 
     setValue('cfg-widgetTitle', cfg.widgetTitle || 'Assistant');
     setValue('cfg-welcomeMessage', cfg.welcomeMessage || 'How can I help you today?');
-    setValue('cfg-brandColor', cfg.brandColor || '#2563eb');
+    setValue('cfg-brandColor', cfg.brandColor || '#1d4ed8');
     setValue('cfg-customInstructions', cfg.customInstructions || '');
     setValue(
       'cfg-excludeSelectors',

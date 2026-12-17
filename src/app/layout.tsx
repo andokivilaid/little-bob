@@ -1,25 +1,36 @@
+import type { Metadata } from 'next';
+import { JetBrains_Mono, Plus_Jakarta_Sans } from 'next/font/google';
+import { Navbar } from '@/components/Navbar';
+import { Footer } from '@/components/Footer';
 import './globals.css';
+
+const jakarta = Plus_Jakarta_Sans({
+  subsets: ['latin'],
+  variable: '--font-jakarta',
+  display: 'swap',
+});
+
+const jetbrains = JetBrains_Mono({
+  subsets: ['latin'],
+  variable: '--font-jetbrains',
+  display: 'swap',
+});
+
+export const metadata: Metadata = {
+  title: 'Website Agent — One-Line Embeddable AI Site Assistant',
+  description:
+    'Add one script tag and your website gets an assistant that knows every page, answers with links to your content, fills forms with a visible cursor, sees the page, and talks by voice.',
+  icons: { icon: '/icon.svg' },
+};
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en">
-      <body className="min-h-screen bg-gray-50 text-gray-900 font-sans">
-        <header className="bg-white shadow-sm sticky top-0 z-50">
-          <div className="max-w-5xl mx-auto px-4 py-4 flex items-center justify-between">
-            <a href="/" className="text-xl font-bold text-blue-900 tracking-tight">Nordic Travel</a>
-            <nav className="flex gap-6 font-medium text-sm text-gray-600">
-              <a href="/" className="hover:text-blue-600 transition-colors">Home</a>
-              <a href="/conditions" className="hover:text-blue-600 transition-colors">Conditions</a>
-              <a href="/quote" className="hover:text-blue-600 transition-colors">Get a Quote</a>
-              <a href="/faq" className="hover:text-blue-600 transition-colors">FAQ</a>
-              <a href="/console" className="hover:text-blue-600 transition-colors border-l pl-6 border-gray-300">Console</a>
-            </nav>
-          </div>
-        </header>
-        <main className="pb-16">
-          {children}
-        </main>
-        <script defer src="/sdk/v1/widget.js" data-project-id="site_demo_nordic_travel"></script>
+    <html lang="en" className={`${jakarta.variable} ${jetbrains.variable}`}>
+      <body className="min-h-screen bg-[#FAF9F7] font-sans text-[#0B0D12] antialiased">
+        <Navbar />
+        <main className="relative">{children}</main>
+        <Footer />
+        <script defer src="/sdk/v1/widget.js" data-project-id="website_agent_site"></script>
       </body>
     </html>
   );

@@ -1,1 +1,88 @@
 @import "tailwindcss";
+
+@theme inline {
+  --font-sans: var(--font-jakarta), ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: var(--font-jetbrains), ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  --color-canvas: #faf9f7;
+  --color-card: #ffffff;
+  --color-ink: #0b0d12;
+  --color-muted: #525866;
+  --color-line: #e4e6eb;
+  --color-accent: #1d4ed8;
+  --color-studio: #0b0d12;
+}
+
+:root {
+  color-scheme: light;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  background-color: #faf9f7;
+  color: #0b0d12;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+
+::selection {
+  background: rgba(29, 78, 216, 0.16);
+  color: #0b0d12;
+}
+
+/* Display typography: tight editorial tracking. */
+@utility tracking-display {
+  letter-spacing: -0.035em;
+}
+
+/* Frosted glass used on top of the dark studio frames. */
+@utility frost {
+  background: rgba(11, 13, 18, 0.58);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  backdrop-filter: blur(18px) saturate(140%);
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
+}
+
+@utility frost-light {
+  background: rgba(255, 255, 255, 0.86);
+  border: 1px solid rgba(255, 255, 255, 0.6);
+  backdrop-filter: blur(18px) saturate(160%);
+  -webkit-backdrop-filter: blur(18px) saturate(160%);
+}
+
+/* Disable code ligatures so markup reads literally. */
+@utility code-literal {
+  font-variant-ligatures: none;
+}
+
+/* Form controls */
+.field {
+  width: 100%;
+  border-radius: 10px;
+  border: 1px solid #e4e6eb;
+  background: #ffffff;
+  padding: 0.7rem 0.85rem;
+  color: #0b0d12;
+  font-size: 0.925rem;
+  transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+
+.field::placeholder {
+  color: #9aa0ab;
+}
+
+.field:focus {
+  outline: none;
+  border-color: #1d4ed8;
+  box-shadow: 0 0 0 3px rgba(29, 78, 216, 0.14);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+}

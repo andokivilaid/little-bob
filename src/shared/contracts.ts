@@ -114,8 +114,8 @@ export const CursorSpeedSchema = z.enum(['instant', 'fast', 'normal', 'slow']);
 export type CursorSpeed = z.infer<typeof CursorSpeedSchema>;
 
 export const DEFAULT_STARTER_PROMPTS = [
-  'Explain policy exclusions',
-  'Help me fill the quote form',
+  'How do I install this widget?',
+  'Fill out the request form on this page',
   'Take a screenshot of this page',
 ];
 

@@ -1,6 +1,6 @@
-# Website Agent
+# Little Bob
 
-**Website Agent** is an embeddable AI assistant widget that runs inside an isolated Shadow DOM container (`#website-agent-widget`) on any website. You add one `<script>` tag to give visitors a live assistant that understands the current page, answers questions from indexed site knowledge, and completes browser workflows visibly.
+**Little Bob** is an embeddable AI assistant widget that runs inside an isolated Shadow DOM container (`#website-agent-widget`) on any website. You add one `<script>` tag to give visitors a live assistant that understands the current page, answers questions from indexed site knowledge, and completes browser workflows visibly.
 
 ## Key Capabilities
 
@@ -21,7 +21,7 @@ Add this single line to your HTML `<head>` or shared layout template:
 <script defer src="https://your-host/sdk/v1/widget.js" data-project-id="your-site-id"></script>
 ```
 
-For **cross-origin embeds** (when your site runs on a different domain from the Website Agent API server), include `data-api-base`:
+For **cross-origin embeds** (when your site runs on a different domain from the Little Bob API server), include `data-api-base`:
 
 ```html
 <script
@@ -32,7 +32,7 @@ For **cross-origin embeds** (when your site runs on a different domain from the 
 ></script>
 ```
 
-- `data-project-id`: Public project identifier (defaults to `website_agent_site`).
+- `data-project-id`: Public project identifier (defaults to `little_bob_site`).
 - `data-api-base`: API origin for `/api/v1/*` requests. When omitted, the SDK uses the `src` origin of the `<script>` tag, or `window.location.origin`.
 
 For framework guides (Plain HTML, Next.js App Router, React/Vite, WordPress, Webflow), CSP rules, and troubleshooting, read the [Embedding Guide](docs/EMBEDDING.md).
@@ -95,7 +95,7 @@ Open [http://localhost:3000](http://localhost:3000) to view the product site, li
 
 ## Conversational Admin Guide
 
-Website Agent supports full configuration through natural-language chat commands as well as a visual Admin tab.
+Little Bob supports full configuration through natural-language chat commands as well as a visual Admin tab.
 
 ### Unlocking and Locking Admin Mode
 
@@ -150,9 +150,9 @@ Click the gear icon (`⚙`) in the widget header to open the **Admin** tab:
 | `redactSelectors` | Widget config / Admin tab | Comma-separated CSS selectors matched with `matches()` to redact field values. |
 | URL query sanitization | Automatic in `collector.ts` | Strips `token`, `code`, `auth`, `key`, `secret`, `password`, and `session` query parameters from `snapshot.url` and `siteLinks`. |
 
-### Public JavaScript API (`window.WebsiteAgent`)
+### Public JavaScript API (`window.LittleBob (alias `window.WebsiteAgent`)`)
 
-When `widget.js` loads, it exposes `window.WebsiteAgent`:
+When `widget.js` loads, it exposes `window.LittleBob (alias `window.WebsiteAgent`)`:
 
 - `WebsiteAgent.open()` — Opens the widget panel.
 - `WebsiteAgent.close()` — Closes the panel and hides the cursor when `pauseOnClose` is enabled.
@@ -187,9 +187,9 @@ When `widget.js` loads, it exposes `window.WebsiteAgent`:
 
 ## License
 
-Website Agent uses a dual-licensing model:
+Little Bob uses a dual-licensing model:
 
-- **Open Source (GNU AGPL-3.0)**: Free to use, modify, and self-host under the terms of the [GNU Affero General Public License v3.0](LICENSE) (`AGPL-3.0-only`). If you modify Website Agent or deploy a modified version as a network service, you must share the corresponding source code under AGPL-3.0.
+- **Open Source (GNU AGPL-3.0)**: Free to use, modify, and self-host under the terms of the [GNU Affero General Public License v3.0](LICENSE) (`AGPL-3.0-only`). If you modify Little Bob or deploy a modified version as a network service, you must share the corresponding source code under AGPL-3.0.
 - **Commercial License**: Available for organizations that need proprietary use, private forks, or closed-source distribution without AGPL-3.0 obligations.
 
 ---

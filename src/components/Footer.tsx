@@ -15,7 +15,7 @@ export function Footer() {
         <div className="max-w-sm">
           <div className="flex items-center gap-2.5">
             <Logo />
-            <span className="font-semibold tracking-[-0.02em]">Website Agent</span>
+            <span className="font-semibold tracking-[-0.02em]">Little Bob</span>
           </div>
           <p className="mt-4 text-sm leading-relaxed text-[#525866]">
             One script tag. Your site answers questions, guides visitors and completes tasks for them.

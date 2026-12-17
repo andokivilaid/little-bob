@@ -40,7 +40,7 @@ if ((window as any).__WEBSITE_AGENT_MOUNTED__) {
         (document.querySelector('script[src*="widget.js"]') as HTMLScriptElement | null);
       this.projectId =
         script?.getAttribute('data-project-id') ||
-        'website_agent_site';
+        'little_bob_site';
 
       const scriptSrc = script?.src;
       this.apiBase =
@@ -649,5 +649,7 @@ if ((window as any).__WEBSITE_AGENT_MOUNTED__) {
     }
   }
 
-  (window as any).WebsiteAgent = new WebsiteAgentSDK();
+  const instance = new WebsiteAgentSDK();
+  (window as any).LittleBob = instance;
+  (window as any).WebsiteAgent = instance;
 }

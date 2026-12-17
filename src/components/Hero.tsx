@@ -8,7 +8,7 @@ import { CinemaFrame } from './CinemaFrame';
 import { CopySnippet } from './CopySnippet';
 import { openWidget } from './agent';
 
-const SNIPPET = '<script defer src="/sdk/v1/widget.js" data-project-id="website_agent_site"></script>';
+const SNIPPET = '<script defer src="/sdk/v1/widget.js" data-project-id="little_bob_site"></script>';
 
 const rise = {
   hidden: { opacity: 0, y: 16 },
@@ -29,7 +29,7 @@ export function Hero() {
     <section className="mx-auto grid max-w-[1200px] items-center gap-14 px-5 pb-24 pt-14 sm:px-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)] lg:gap-16 lg:pb-32 lg:pt-24">
       <div className="min-w-0">
         <motion.p variants={rise} initial="hidden" animate="show" custom={0} className="font-mono text-xs text-[#525866]">
-          Website Agent — embeddable site assistant
+          Little Bob — embeddable site assistant
         </motion.p>
 
         <motion.h1
@@ -57,7 +57,7 @@ export function Hero() {
             onClick={tryAssistant}
             className="inline-flex h-11 items-center rounded-[10px] bg-[#0B0D12] px-5 text-sm font-medium text-white transition hover:bg-[#1D4ED8]"
           >
-            Try the assistant
+            Try Little Bob
           </button>
           <Link
             href="/#sandbox"

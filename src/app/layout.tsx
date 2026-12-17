@@ -17,9 +17,9 @@ const jetbrains = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: 'Website Agent — One-Line Embeddable AI Site Assistant',
+  title: 'Little Bob — One-Line Embeddable AI Site Assistant',
   description:
-    'Add one script tag and your website gets an assistant that knows every page, answers with links to your content, fills forms with a visible cursor, sees the page, and talks by voice.',
+    'Add one script tag and Little Bob gives your website an assistant that knows every page, answers with links to your content, fills forms with a visible cursor, sees the page, and talks by voice.',
   icons: { icon: '/icon.svg' },
 };
 
@@ -30,7 +30,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <Navbar />
         <main className="relative">{children}</main>
         <Footer />
-        <script defer src="/sdk/v1/widget.js" data-project-id="website_agent_site"></script>
+        <script defer src="/sdk/v1/widget.js" data-project-id="little_bob_site"></script>
       </body>
     </html>
   );

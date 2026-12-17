@@ -63,7 +63,7 @@ function KnowledgeCard() {
           <p className="text-[11px] text-white/60">Visitor</p>
           <p className="mt-0.5 text-[13px]">Can I use it on WordPress?</p>
           <div className="my-2.5 h-px bg-white/15" />
-          <p className="text-[11px] text-white/60">Assistant</p>
+          <p className="text-[11px] text-white/60">Little Bob</p>
           <p className="mt-0.5 text-[13px] leading-snug">Yes. Paste the script into your footer scripts. Step-by-step guide below.</p>
           <div className="mt-2.5 flex flex-wrap gap-1.5 font-mono text-[10.5px]">
             <span className="rounded-[5px] bg-white/90 px-1.5 py-0.5 text-[#0B0D12]">/#how-it-works</span>

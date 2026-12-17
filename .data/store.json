@@ -3,16 +3,56 @@
     {
       "sourceId": "seed-website-agent-home",
       "url": "http://localhost:3000/",
-      "title": "Website Agent — Embeddable AI Site Assistant",
-      "content": "Website Agent — Embeddable AI Site Assistant\n\n## One-Line Installation\nEmbed Website Agent on any website (Plain HTML, Next.js, React/Vite, WordPress, or Webflow) with a single script tag:\n<script defer src=\"/sdk/v1/widget.js\" data-project-id=\"website_agent_site\"></script>\nFor cross-origin embeds, add data-api-base=\"https://your-agent-host\" so the Shadow DOM widget communicates with your backend.\n\n## Automatic Site Knowledge & Live Form Filling\nWebsite Agent automatically learns your site's pages and helps visitors navigate, understand content with page citations, and fill out forms using an animated on-page pointer (instant, fast, normal, or slow cursor speeds).\n\n## Screenshot Vision & Voice\nVisitors can capture live page screenshots for visual understanding, attach files or paste images from the clipboard, and speak or listen using built-in voice input and speech output.\n\n## Conversational Admin Mode\nSite owners can unlock Admin Mode directly inside the widget chat (e.g. \"My password is ...\") to change brand color, cursor speed, voice settings, custom instructions, or trigger site indexing.\n\n## Privacy Redaction\nMark sensitive fields with data-agent-redact=\"value\" (values are never sent to the AI) and exclude private sections from snapshots and screenshots with data-agent-ignore.\n\n## License\nWebsite Agent is open source under GNU AGPL-3.0 (AGPL-3.0-only), with commercial dual-licensing available for proprietary deployments.",
-      "edition": "1.0",
-      "effectiveDate": "2026-12-17",
-      "fetchedAt": "2026-12-17T16:00:00.000Z",
-      "hash": "a1b2c3d4e5f60718293a4b5c6d7e8f9011223344556677889900aabbccddeeff",
-      "sourceType": "crawl"
+      "title": "Website Agent — One-Line Embeddable AI Site Assistant",
+      "content": "Website Agent — embeddable site assistant\nOne script tag. Your site now answers, navigates, and acts.\nAdd one line to any website. Visitors get an assistant that knows every page, answers with links to your own content, fills forms while they watch, looks at the screen and talks back. You set it up by chatting with it.\nCopy\nTry the assistant Test live form\nyoursite.com\nRequest a deployment\nFull name\nPlan\nOpen Source\nPro\nEnterprise\nLaunch date\nyyyy-mm-dd\nSubmit request\nAssistant\nFill the form for Alex Rivera, Pro plan, launch 1 July\n01 / How it works\nLive on your site in three steps.\nNo SDK to learn and nothing to host on your side. Pick your stack, copy the line and you are done.\n01\nPaste one script tag\nAdd a single line to your site. It works with any stack, from plain HTML to Next.js and WordPress.\n02\nKnows your site automatically\nIt reads your pages on its own and keeps up when they change. Add documents for anything that is not online.\n03\nConfigure right inside chat\nUnlock admin mode with your password, then adjust colours, pointer speed, voice and tone by asking.\nHTML Next.js React Static / CMS\nindex.html Copy\n. The assistant button appears in the corner. There is nothing to build and no package to install.\nWhich frameworks and website builders does it work with?\nAnything that can load a script: plain HTML, Next.js, React, Vue, Svelte, WordPress, Webflow, Shopify and more. The assistant runs inside its own isolated container, so your styles and its styles never clash.\nHow does it learn about my site?\nIt reads your public pages automatically and keeps them in a private index for your project. You can also upload documents, such as PDFs or price lists. Answers are based on that content and link back to the page they came from.\nWhat is Admin Mode?\nType your admin password in the chat to unlock it. Then tell the assistant what to change: pointer speed, brand colour, title, voice, custom instructions, or re-reading your site. A settings tab inside the widget gives you the same controls with buttons.\nWhat does the assistant see, and how do I hide things?\nIt sees the page the visitor sees. Add data-agent-redact=\"value\" to an input to hide what is typed in it, or data-agent-ignore to hide a whole section from reading, screenshots and actions. Password fields are always hidden.\nHow is it licensed?\nWebsite Agent is open source under the GNU AGPL-3.0. You can use and change it freely if you share your changes under the same licence. If you need to keep changes private or want support, a commercial licence is available.",
+      "edition": "2026.2",
+      "effectiveDate": "2026-01-01",
+      "fetchedAt": "2026-12-17T14:32:26.775Z",
+      "hash": "1fad2f04cc3fa4d04cd23733e6b5d9bebd678a40a14cdc29c5d8d708e8b47452",
+      "geminiDocumentName": "fileSearchStores/websiteagentrag-qg5wiy5eh9x3/documents/website-agent-oneline-embed-nauasqbj08gw",
+      "sourceType": "crawl",
+      "mimeType": "text/html"
+    },
+    {
+      "sourceId": "fc263258-efd4-4be3-a8e3-283d14cede68",
+      "url": "http://localhost:3000/console",
+      "title": "Website Agent — One-Line Embeddable AI Site Assistant",
+      "content": "Checking admin access...",
+      "edition": "2026.2",
+      "effectiveDate": "2026-01-01",
+      "fetchedAt": "2026-12-17T14:32:32.597Z",
+      "hash": "0488d7df3a47eb9fe8e861442c011f0d28d2cfb05ac68143cc129df549e9ffbd",
+      "geminiDocumentName": "fileSearchStores/websiteagentrag-qg5wiy5eh9x3/documents/website-agent-oneline-embed-110q3xqddlsz",
+      "sourceType": "crawl",
+      "mimeType": "text/html"
+    },
+    {
+      "sourceId": "e7422068-93aa-41ec-a00b-8849412a92cb",
+      "url": "http://localhost:3000/embed-demo.html",
+      "title": "Static HTML Embed Demo — Website Agent",
+      "content": "&larr; Website Agent\nstatic HTML · no framework\nContact our team\nThis page is plain HTML with no React and no build step. The assistant is added with a single script tag. Ask it to fill in the form for you.\nFull name\nEmail\nCompany\nTopic\nChoose a topic…\nSales\nSupport\nPartnership\nMessage\nAccount number\nNever sent to the assistant\nStaff notes\nHidden from the assistant\nSend me product updates\nSend message\nMessage sent\nThanks. We will reply by email soon.\nLicensed under GNU AGPL-3.0",
+      "edition": "2026.2",
+      "effectiveDate": "2026-01-01",
+      "fetchedAt": "2026-12-17T14:32:37.715Z",
+      "hash": "4035462c4108e1ed5f14acb5542590678d4fa0aaacc10d30d3d6c03fd8e2f7fa",
+      "geminiDocumentName": "fileSearchStores/websiteagentrag-qg5wiy5eh9x3/documents/static-html-embed-demo-webs-etm0gisno0dl",
+      "sourceType": "crawl",
+      "mimeType": "text/html"
     }
   ],
-  "jobs": [],
+  "jobs": [
+    {
+      "jobId": "job_71c37e97-ed1c-4f18-87c6-5f1d57039b18",
+      "status": "ready",
+      "counts": {
+        "discovered": 3,
+        "fetched": 3,
+        "indexed": 3,
+        "skipped": 0,
+        "failed": 0
+      }
+    }
+  ],
   "logs": [
     {
       "logId": "45ad9135-bd15-4384-b676-9ab61f538700",
@@ -21,7 +61,126 @@
       "summary": "Action success"
     }
   ],
-  "siteMap": [],
+  "fileSearchStoreName": "fileSearchStores/websiteagentrag-qg5wiy5eh9x3",
+  "siteMap": [
+    {
+      "url": "http://localhost:3000/",
+      "path": "/",
+      "title": "Website Agent — One-Line Embeddable AI Site Assistant",
+      "headings": [
+        "One script tag. Your site now answers, navigates, and acts.",
+        "Live on your site in three steps.",
+        "Paste one script tag",
+        "Knows your site automatically",
+        "Configure right inside chat",
+        "It answers, shows and does.",
+        "Knows every page on your site",
+        "Acts where visitors can follow",
+        "Set it up by talking to it",
+        "Sees what the visitor sees",
+        "Listens, speaks and takes files",
+        "Watch it fill a real form — right here.",
+        "Request Custom Deployment",
+        "Questions, answered.",
+        "How do I install it?",
+        "Which frameworks and website builders does it work with?",
+        "How does it learn about my site?",
+        "What is Admin Mode?",
+        "What does the assistant see, and how do I hide things?",
+        "How is it licensed?"
+      ],
+      "interactiveSummary": [
+        "link: Website Agent (/)",
+        "link: How it works (/#how-it-works)",
+        "link: Live form (/#sandbox)",
+        "link: FAQ (/#faq)",
+        "link: Test live form (/#sandbox)",
+        "link: Admin Console (/console)",
+        "link: Static HTML demo (/embed-demo.html)",
+        "button: Open assistant",
+        "button: Open menu",
+        "button: Copy",
+        "button: Try the assistant",
+        "button: HTML",
+        "button: Next.js",
+        "button: React",
+        "button: Static / CMS",
+        "button: Hide a value data-agent-redact Add data-agent-redact=\"value\" to a sensitive input. The assistant knows the field exists but never receives what is typed in it.",
+        "button: Hide a section data-agent-ignore Anything inside an element with data-agent-ignore is left out of what the assistant reads, sees in screenshots and can click.",
+        "button: Use another host data-api-base Serve the assistant from your own domain and embed it anywhere. Point data-api-base at the host that runs it.",
+        "button: Instant",
+        "button: Fast",
+        "button: Normal",
+        "button: Slow",
+        "button: Fill the form “ Fill out the request form on this page for Alex Rivera (alex@company.com), plan Pro, launch 2026-07-01 ”",
+        "button: Look at the page “ Take a screenshot of this page and describe what you see ”",
+        "button: Ask about privacy “ How does privacy redaction work? ”",
+        "button: Unlock admin mode “ my password is admin ”",
+        "button: Submit request",
+        "button: How do I install it?",
+        "button: Which frameworks and website builders does it work with?",
+        "button: How does it learn about my site?",
+        "button: What is Admin Mode?",
+        "button: What does the assistant see, and how do I hide things?",
+        "button: How is it licensed?",
+        "label: Open Source (AGPL-3.0)",
+        "label: Pro",
+        "label: Enterprise",
+        "label: Voice",
+        "label: Live Screenshots",
+        "label: Custom Branding",
+        "input[text]: Full name",
+        "input[email]: Work email",
+        "input[url]: Website URL",
+        "input[date]: Launch date",
+        "input[radio]: plan",
+        "input[checkbox]: features",
+        "input[text]: Webhook secret",
+        "input[text]: Internal notes"
+      ],
+      "updatedAt": "2026-12-17T14:32:20.680Z"
+    },
+    {
+      "url": "http://localhost:3000/console",
+      "path": "/console",
+      "title": "Website Agent — One-Line Embeddable AI Site Assistant",
+      "headings": [],
+      "interactiveSummary": [
+        "link: Website Agent (/)",
+        "link: How it works (/#how-it-works)",
+        "link: Live form (/#sandbox)",
+        "link: FAQ (/#faq)",
+        "link: Admin Console (/console)",
+        "link: Static HTML demo (/embed-demo.html)",
+        "button: Open assistant",
+        "button: Open menu"
+      ],
+      "updatedAt": "2026-12-17T14:32:26.776Z"
+    },
+    {
+      "url": "http://localhost:3000/embed-demo.html",
+      "path": "/embed-demo.html",
+      "title": "Static HTML Embed Demo — Website Agent",
+      "headings": [
+        "Contact our team",
+        "Message sent"
+      ],
+      "interactiveSummary": [
+        "link: &larr; Website Agent (/)",
+        "button: Send message",
+        "label: Send me product updates",
+        "input[text]: Full name",
+        "input[email]: Email",
+        "input[text]: Company",
+        "input[select]: Topic",
+        "input[textarea]: Message",
+        "input[text]: Account number",
+        "input[text]: Staff notes",
+        "input[checkbox]: newsletter"
+      ],
+      "updatedAt": "2026-12-17T14:32:32.598Z"
+    }
+  ],
   "config": {
     "requireConfirmation": true,
     "allowAssistMode": true,
@@ -29,7 +188,7 @@
     "pauseOnClose": true,
     "brandColor": "#1d4ed8",
     "welcomeMessage": "How can I help you today?",
-    "widgetTitle": "Assistant",
+    "widgetTitle": "Little Bob",
     "excludeSelectors": "",
     "redactSelectors": "",
     "cursorSpeed": "normal",

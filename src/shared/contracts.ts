@@ -126,7 +126,7 @@ export const WidgetConfigSchema = z.object({
   pauseOnClose: z.boolean().default(true),
   brandColor: z.string().default('#2563eb'),
   welcomeMessage: z.string().default('How can I help you today?'),
-  widgetTitle: z.string().default('Assistant'),
+  widgetTitle: z.string().default('Little Bob'),
   excludeSelectors: z.string().default(''),
   redactSelectors: z.string().default(''),
   cursorSpeed: CursorSpeedSchema.default('normal'),

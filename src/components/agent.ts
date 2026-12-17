@@ -1,5 +1,5 @@
 /**
- * Small helpers that talk to the embedded widget (`window.WebsiteAgent`).
+ * Small helpers that talk to the embedded Little Bob widget (`window.LittleBob` / `window.WebsiteAgent`).
  * The widget script loads with `defer`, so every call checks that it exists.
  */
 
@@ -12,7 +12,8 @@ type WebsiteAgentApi = {
 
 function getAgent(): WebsiteAgentApi | undefined {
   if (typeof window === 'undefined') return undefined;
-  return (window as unknown as { WebsiteAgent?: WebsiteAgentApi }).WebsiteAgent;
+  const win = window as unknown as { LittleBob?: WebsiteAgentApi; WebsiteAgent?: WebsiteAgentApi };
+  return win.LittleBob || win.WebsiteAgent;
 }
 
 /** Opens the widget panel. Returns false when the widget is not loaded yet. */

@@ -57,7 +57,7 @@ export class WidgetUI {
   constructor(
     onSendMessage: (msg: string, attachments?: AttachmentPayload[]) => void,
     onModeChange: (mode: AssistantMode) => void,
-    public projectId: string = 'website_agent_site',
+    public projectId: string = 'little_bob_site',
     public apiBase: string = ''
   ) {
     this.onSendMessage = onSendMessage;
@@ -75,7 +75,7 @@ export class WidgetUI {
   public applyConfig(cfg: any) {
     this.latestConfig = { ...this.latestConfig, ...cfg };
     const title = this.shadowRoot.querySelector('.header-title');
-    if (title) title.textContent = this.latestConfig.widgetTitle || 'Assistant';
+    if (title) title.textContent = this.latestConfig.widgetTitle || 'Little Bob';
 
     if (this.latestConfig.brandColor) {
       this.container.style.setProperty('--brand-color', this.latestConfig.brandColor);
@@ -412,22 +412,22 @@ export class WidgetUI {
         .source-del { background: none; border: none; color: #ef4444; cursor: pointer; font-size: 12px; font-weight: 600; }
       </style>
 
-      <button id="bubble" type="button" aria-label="Open Assistant">
+      <button id="bubble" type="button" aria-label="Open Little Bob">
         <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg>
       </button>
 
-      <div id="panel" role="dialog" aria-label="Website Assistant">
+      <div id="panel" role="dialog" aria-label="Little Bob">
         <div class="header">
           <div class="header-left">
             <div class="brand-dot"></div>
-            <div class="header-title" id="widget-title">Assistant</div>
+            <div class="header-title" id="widget-title">Little Bob</div>
             <button type="button" class="admin-badge" id="admin-badge" title="Click to lock admin mode" aria-label="Admin unlocked, click to lock">Admin</button>
           </div>
           <div class="header-right">
             <button type="button" class="btn-icon" id="btn-autospeak" title="Toggle auto-speak replies" aria-label="Toggle auto-speak replies" aria-pressed="false">🔊</button>
             <button type="button" class="btn-new" id="btn-new" aria-label="Start new session">New</button>
             <button type="button" class="btn-icon" id="admin-toggle-btn" title="Admin Settings" aria-label="Open Admin Settings">⚙</button>
-            <button type="button" class="btn-icon" id="btn-close" title="Close" aria-label="Close Assistant">×</button>
+            <button type="button" class="btn-icon" id="btn-close" title="Close" aria-label="Close Little Bob">×</button>
           </div>
         </div>
 
@@ -927,7 +927,7 @@ export class WidgetUI {
     btnSave?.addEventListener('click', async () => {
       if (!this.onAdminSave) return;
       const cfg = {
-        widgetTitle: (this.shadowRoot.getElementById('cfg-widgetTitle') as HTMLInputElement)?.value || 'Assistant',
+        widgetTitle: (this.shadowRoot.getElementById('cfg-widgetTitle') as HTMLInputElement)?.value || 'Little Bob',
         welcomeMessage: (this.shadowRoot.getElementById('cfg-welcomeMessage') as HTMLInputElement)?.value || 'How can I help you today?',
         brandColor: (this.shadowRoot.getElementById('cfg-brandColor') as HTMLInputElement)?.value || '#1d4ed8',
         animatedCursor: (this.shadowRoot.getElementById('cfg-animatedCursor') as HTMLInputElement)?.checked ?? true,
@@ -1058,7 +1058,7 @@ export class WidgetUI {
     const rateLabel = this.shadowRoot.getElementById('cfg-voiceRate-val');
     if (rateLabel) rateLabel.textContent = rate.toFixed(1);
 
-    setValue('cfg-widgetTitle', cfg.widgetTitle || 'Assistant');
+    setValue('cfg-widgetTitle', cfg.widgetTitle || 'Little Bob');
     setValue('cfg-welcomeMessage', cfg.welcomeMessage || 'How can I help you today?');
     setValue('cfg-brandColor', cfg.brandColor || '#1d4ed8');
     setValue('cfg-customInstructions', cfg.customInstructions || '');

@@ -1,6 +1,6 @@
 # Architecture Guide
 
-This document describes the technical architecture of **Website Agent**: the Shadow DOM browser SDK, Next.js App Router API endpoints, Google Gemini Interactions + File Search Store RAG pipeline, SSE event contract, and Vitest test suites.
+This document describes the technical architecture of **Little Bob**: the Shadow DOM browser SDK, Next.js App Router API endpoints, Google Gemini Interactions + File Search Store RAG pipeline, SSE event contract, and Vitest test suites.
 
 ---
 
@@ -38,7 +38,7 @@ The streamlined application serves three primary routes: `/` (main product site 
 
 | Module | Primary Responsibility | Key Details |
 | --- | --- | --- |
-| `src/sdk/index.ts` | SDK entry point (`WebsiteAgentSDK`) | Guards duplicate mounts (`__WEBSITE_AGENT_MOUNTED__`); reads `data-project-id` and `data-api-base`; manages `sessionStorage` (`agent_session_id`, `agent_panel_open`, `agent_messages`, `agent_pending_task`); intercepts SPA navigation (`pushState`, `replaceState`, `popstate`, `hashchange`); streams `/api/v1/messages` SSE frames; handles `capture_screenshot` follow-up turns; exposes `window.WebsiteAgent`. |
+| `src/sdk/index.ts` | SDK entry point (`WebsiteAgentSDK`) | Guards duplicate mounts (`__WEBSITE_AGENT_MOUNTED__`); reads `data-project-id` and `data-api-base`; manages `sessionStorage` (`agent_session_id`, `agent_panel_open`, `agent_messages`, `agent_pending_task`); intercepts SPA navigation (`pushState`, `replaceState`, `popstate`, `hashchange`); streams `/api/v1/messages` SSE frames; handles `capture_screenshot` follow-up turns; exposes `window.LittleBob (alias `window.WebsiteAgent`)`. |
 | `src/sdk/ui.ts` | Shadow DOM UI (`WidgetUI`) | Mounts `#website-agent-widget` (`data-agent-ignore="true"`) with an open `ShadowRoot` for full CSS isolation. Implements `renderSafeMarkdown()` (HTML escaping, headings, bold, inline code, safe `https://`/`/` links, bullet lists), streaming message updates, citation chips, action cards, submit confirmation cards, drag-and-drop/paste attachment chips, starter prompts, voice controls, and the Admin settings form. |
 | `src/sdk/collector.ts` | DOM snapshot builder (`collectSnapshot`) | Assigns opaque `data-agent-id` (`el_N`) keys in `elementRegistry`; resolves accessible labels (`aria-label`, `label[for]`, wrapping `<label>`, `placeholder`, `title`, `name`, `id`, text); finds nearest section heading/`<legend>`; enforces `data-agent-ignore`, `data-agent-redact`, `password`/`hidden` redaction, `excludeSelectors`, `redactSelectors`, and URL token stripping; collects up to 40 deduplicated same-origin `siteLinks`. |
 | `src/sdk/cursor.ts` | Visual pointer overlay (`AssistantCursor`) | Appends `#agent-cursor` and `#agent-cursor-highlight` (`pointer-events: none`, `data-agent-ignore="true"`). Supports presets (`instant`: `0ms`, `fast`: `320ms`, `normal`: `750ms`, `slow`: `1450ms`), custom `durationMs` (`0–3000ms`), dynamic `brandColor`, optional label pill, `prefers-reduced-motion` bypass, click ripple animation, and 5-second auto-hide. |
@@ -143,4 +143,4 @@ Run all tests with `pnpm test` (`vitest.config.ts` with `jsdom` environment). Th
 
 ## 7. License
 
-Website Agent is licensed under [GNU AGPL-3.0](../LICENSE) (`AGPL-3.0-only`) for open-source use—requiring modified network deployments to share source code under AGPL-3.0—with a commercial dual-licensing option for proprietary deployments.
+Little Bob is licensed under [GNU AGPL-3.0](../LICENSE) (`AGPL-3.0-only`) for open-source use—requiring modified network deployments to share source code under AGPL-3.0—with a commercial dual-licensing option for proprietary deployments.

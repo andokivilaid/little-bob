@@ -25,7 +25,7 @@ export function Navbar() {
       <div className="mx-auto flex h-16 max-w-[1200px] items-center justify-between gap-6 px-5 sm:px-8">
         <Link href="/" className="flex items-center gap-2.5" onClick={() => setOpen(false)}>
           <Logo />
-          <span className="text-[15px] font-semibold tracking-[-0.02em]">Website Agent</span>
+          <span className="text-[15px] font-semibold tracking-[-0.02em]">Little Bob</span>
         </Link>
 
         <nav aria-label="Main" className="hidden items-center gap-8 md:flex">
@@ -42,7 +42,7 @@ export function Navbar() {
             onClick={() => openWidget()}
             className="hidden h-9 items-center rounded-[10px] bg-[#0B0D12] px-4 text-sm font-medium text-white transition hover:bg-[#1D4ED8] sm:inline-flex"
           >
-            Open assistant
+            Open Little Bob
           </button>
           <button
             type="button"
@@ -84,7 +84,7 @@ export function Navbar() {
                 }}
                 className="my-3 h-10 rounded-[10px] bg-[#0B0D12] text-sm font-medium text-white"
               >
-                Open assistant
+                Open Little Bob
               </button>
             </div>
           </motion.nav>

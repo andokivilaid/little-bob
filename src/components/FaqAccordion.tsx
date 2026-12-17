@@ -27,7 +27,7 @@ const ITEMS = [
   },
   {
     q: 'How is it licensed?',
-    a: 'Website Agent is open source under the GNU AGPL-3.0. You can use and change it freely if you share your changes under the same licence. If you need to keep changes private or want support, a commercial licence is available.',
+    a: 'Little Bob is open source under the GNU AGPL-3.0. You can use and change it freely if you share your changes under the same licence. If you need to keep changes private or want support, a commercial licence is available.',
   },
 ];
 

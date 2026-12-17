@@ -3,7 +3,7 @@ import { useState, useEffect, useCallback } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 
-const INSTALL_SNIPPET = `<script defer src="/sdk/v1/widget.js" data-project-id="website_agent_site"></script>`;
+const INSTALL_SNIPPET = `<script defer src="/sdk/v1/widget.js" data-project-id="little_bob_site"></script>`;
 
 export default function Console() {
   const router = useRouter();
@@ -89,7 +89,7 @@ export default function Console() {
         const sRes = await fetch('/api/v1/sessions', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ projectId: 'website_agent_site' }),
+          body: JSON.stringify({ projectId: 'little_bob_site' }),
         });
         if (sRes.ok) {
           const sData = await sRes.json();
@@ -268,7 +268,7 @@ export default function Console() {
               <div className="space-y-2.5 text-sm text-[#525866]">
                 <div className="flex justify-between border-b border-[#E4E6EB] pb-2">
                   <span>Title</span>
-                  <strong className="text-[#0B0D12]">{data.config?.widgetTitle || 'Assistant'}</strong>
+                  <strong className="text-[#0B0D12]">{data.config?.widgetTitle || 'Little Bob'}</strong>
                 </div>
                 <div className="flex justify-between border-b border-[#E4E6EB] pb-2">
                   <span>Brand Color</span>

@@ -1,12 +1,12 @@
 # Embedding Guide
 
-Use this guide to embed **Website Agent** on any site with one `<script>` tag, configure cross-origin API calls, protect sensitive fields, customize starter prompts, and manage settings via chat.
+Use this guide to embed **Little Bob** on any site with one `<script>` tag, configure cross-origin API calls, protect sensitive fields, customize starter prompts, and manage settings via chat.
 
 ---
 
 ## 1. Framework Integration Recipes
 
-Replace `https://your-host` with the domain serving Website Agent, and replace `your-site-id` with your project ID.
+Replace `https://your-host` with the domain serving Little Bob, and replace `your-site-id` with your project ID.
 
 ### Plain HTML
 
@@ -138,7 +138,7 @@ add_filter('script_loader_tag', function ($tag, $handle, $src) {
 
 In `src/sdk/index.ts`, the SDK resolves configuration attributes on load:
 
-- `data-project-id`: Read from `document.currentScript` or `script[src*="widget.js"]`. Defaults to `website_agent_site`.
+- `data-project-id`: Read from `document.currentScript` or `script[src*="widget.js"]`. Defaults to `little_bob_site`.
 - `data-api-base`: Origin used for all `/api/v1/*` requests (`/sessions`, `/messages`, `/action-results`, `/admin/*`, `/voice/transcribe`).
   - If `data-api-base` is set, the SDK uses it directly (omit any trailing slash, e.g. `https://agent.example.com`).
   - If omitted, the SDK falls back to `new URL(script.src).origin`, or `window.location.origin` if `script.src` is unavailable.
@@ -147,7 +147,7 @@ Use `data-api-base` whenever `widget.js` is served from a CDN or static host whi
 
 ### Server CORS Headers
 
-The Website Agent backend enables CORS for `/api/v1/:path*` in both `next.config.ts` and `src/middleware.ts`:
+The Little Bob backend enables CORS for `/api/v1/:path*` in both `next.config.ts` and `src/middleware.ts`:
 
 - `Access-Control-Allow-Origin: *`
 - `Access-Control-Allow-Methods: GET, POST, PUT, DELETE, PATCH, OPTIONS`
@@ -156,7 +156,7 @@ The Website Agent backend enables CORS for `/api/v1/:path*` in both `next.config
 
 ### Content Security Policy (CSP)
 
-If your host website sets a strict `Content-Security-Policy` header, allow your Website Agent script and API origins:
+If your host website sets a strict `Content-Security-Policy` header, allow your Little Bob script and API origins:
 
 ```text
 script-src 'self' https://your-host;
@@ -214,7 +214,7 @@ When you cannot edit host HTML templates directly, set CSS selectors in Admin Se
 When a user logs in or switches accounts on your site, call `setIdentityEpoch` or `resetPrivateSession` so the previous user's conversation and admin state are cleared:
 
 ```js
-window.WebsiteAgent?.setIdentityEpoch(Date.now());
+window.LittleBob (alias `window.WebsiteAgent`)?.setIdentityEpoch(Date.now());
 ```
 
 ---
@@ -251,7 +251,7 @@ Update `starterPrompts` (along with `welcomeMessage`, `brandColor`, `widgetTitle
    ```
 3. **At Runtime in Host Page JavaScript**:
    ```js
-   window.WebsiteAgent?.setConfig({
+   window.LittleBob (alias `window.WebsiteAgent`)?.setConfig({
      widgetTitle: 'Acme Guide',
      brandColor: '#059669',
      starterPrompts: ['Compare plans', 'Start onboarding'],
@@ -263,7 +263,7 @@ Update `starterPrompts` (along with `welcomeMessage`, `brandColor`, `widgetTitle
 Connect custom CTA buttons on your site directly to the widget:
 
 ```html
-<button onclick="window.WebsiteAgent?.open(); window.WebsiteAgent?.sendMessage('Fill out the request form on this page');">
+<button onclick="window.LittleBob (alias `window.WebsiteAgent`)?.open(); window.LittleBob (alias `window.WebsiteAgent`)?.sendMessage('Fill out the request form on this page');">
   Fill Form with AI
 </button>
 ```
@@ -310,4 +310,4 @@ You can also click the gear button (`⚙`) at any time to adjust every option—
 
 ## 7. License
 
-Website Agent is free open-source software licensed under the [GNU Affero General Public License v3.0](../LICENSE) (`AGPL-3.0-only`). Organizations that embed or deploy modified versions in closed-source or proprietary environments can also request a commercial license.
+Little Bob is free open-source software licensed under the [GNU Affero General Public License v3.0](../LICENSE) (`AGPL-3.0-only`). Organizations that embed or deploy modified versions in closed-source or proprietary environments can also request a commercial license.

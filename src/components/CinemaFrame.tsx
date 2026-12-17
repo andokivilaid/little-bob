@@ -157,7 +157,7 @@ export function CinemaFrame() {
           className="frost absolute bottom-[6%] right-[4%] w-[38%] rounded-[14px] p-3 text-white shadow-2xl shadow-black/40"
         >
           <div className="flex items-center justify-between border-b border-white/15 pb-2">
-            <span className="text-[11px] font-medium">Assistant</span>
+            <span className="text-[11px] font-medium">Little Bob</span>
             <span className="h-1.5 w-1.5 rounded-full bg-[#4ade80]" />
           </div>
           <p className="mt-2.5 rounded-[9px] bg-white/90 px-2.5 py-1.5 text-[10.5px] leading-snug text-[#0B0D12]">

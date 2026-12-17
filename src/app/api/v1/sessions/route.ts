@@ -1,11 +1,14 @@
 import { NextResponse } from 'next/server';
-import { db } from '@/server/store';
+import { db, sessionStore } from '@/server/store';
 
 export async function POST(req: Request) {
-  const { projectId, sessionId } = await req.json().catch(() => ({}));
-  let id = sessionId || `sess_${crypto.randomUUID()}`;
+  const { sessionId } = await req.json().catch(() => ({}));
+  const id = sessionId || `sess_${crypto.randomUUID()}`;
+  const session = sessionStore.get(id);
   return NextResponse.json({
     sessionId: id,
-    config: db.getConfig()
+    config: db.getPublicConfig(),
+    isAdmin: !!session.isAdmin,
+    sourcesCount: db.getSources().length,
   });
 }

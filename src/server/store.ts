@@ -1,9 +1,17 @@
-import { SourceRecord, CrawlJob, ActionLogRecord } from '../shared/contracts';
+import {
+  SourceRecord,
+  CrawlJob,
+  ActionLogRecord,
+  WidgetConfig,
+  DEFAULT_WIDGET_CONFIG,
+  SiteMapEntry,
+} from '../shared/contracts';
 import fs from 'fs';
 import path from 'path';
 
+const isTestEnv = process.env.NODE_ENV === 'test' || !!process.env.VITEST;
 const dataDir = path.join(process.cwd(), '.data');
-if (!fs.existsSync(dataDir)) {
+if (!isTestEnv && !fs.existsSync(dataDir)) {
   fs.mkdirSync(dataDir, { recursive: true });
 }
 
@@ -11,46 +19,44 @@ interface StoreData {
   sources: SourceRecord[];
   jobs: CrawlJob[];
   logs: ActionLogRecord[];
-  config: {
-    requireConfirmation: boolean;
-    allowAssistMode: boolean;
-    animatedCursor: boolean;
-    pauseOnClose: boolean;
-    brandColor: string;
-    welcomeMessage: string;
-    widgetTitle: string;
-    excludeSelectors: string;
-    redactSelectors: string;
-  };
+  config: WidgetConfig;
+  fileSearchStoreName?: string;
+  siteMap: SiteMapEntry[];
+  adminPasswordHash?: string;
 }
 
 const storePath = path.join(dataDir, 'store.json');
 let store: StoreData = {
-  sources: [], jobs: [], logs: [], config: {
-    requireConfirmation: true, allowAssistMode: true,
-    animatedCursor: true, pauseOnClose: true,
-    brandColor: '#2563eb', welcomeMessage: 'How can I help you today?',
-    widgetTitle: 'Assistant', excludeSelectors: '', redactSelectors: ''
-  }
+  sources: [],
+  jobs: [],
+  logs: [],
+  config: { ...DEFAULT_WIDGET_CONFIG, starterPrompts: [...DEFAULT_WIDGET_CONFIG.starterPrompts] },
+  siteMap: [],
 };
 
-if (fs.existsSync(storePath)) {
+if (!isTestEnv && fs.existsSync(storePath)) {
   try {
     const loaded = JSON.parse(fs.readFileSync(storePath, 'utf-8'));
     store = {
-      ...loaded,
+      sources: Array.isArray(loaded.sources) ? loaded.sources : [],
+      jobs: Array.isArray(loaded.jobs) ? loaded.jobs : [],
+      logs: Array.isArray(loaded.logs) ? loaded.logs : [],
+      fileSearchStoreName: typeof loaded.fileSearchStoreName === 'string' ? loaded.fileSearchStoreName : undefined,
+      siteMap: Array.isArray(loaded.siteMap) ? loaded.siteMap : [],
+      adminPasswordHash: typeof loaded.adminPasswordHash === 'string' ? loaded.adminPasswordHash : undefined,
       config: {
-        requireConfirmation: true, allowAssistMode: true,
-        animatedCursor: true, pauseOnClose: true,
-        brandColor: '#2563eb', welcomeMessage: 'How can I help you today?',
-        widgetTitle: 'Assistant', excludeSelectors: '', redactSelectors: '',
-        ...loaded.config
-      }
+        ...DEFAULT_WIDGET_CONFIG,
+        ...loaded.config,
+        starterPrompts: Array.isArray(loaded.config?.starterPrompts)
+          ? loaded.config.starterPrompts
+          : [...DEFAULT_WIDGET_CONFIG.starterPrompts],
+      },
     };
-  } catch (err) {}
+  } catch {}
 }
 
 function saveStore() {
+  if (isTestEnv) return;
   fs.writeFileSync(storePath, JSON.stringify(store, null, 2));
 }
 
@@ -60,6 +66,16 @@ export const db = {
     store.sources = store.sources.filter(x => x.url !== s.url);
     store.sources.push(s);
     saveStore();
+  },
+  removeSource: (sourceIdOrUrl: string) => {
+    const before = store.sources.length;
+    store.sources = store.sources.filter(
+      x => x.sourceId !== sourceIdOrUrl && x.url !== sourceIdOrUrl
+    );
+    if (store.sources.length !== before) {
+      saveStore();
+    }
+    return store.sources.length < before;
   },
   getJobs: () => store.jobs,
   addJob: (j: CrawlJob) => {
@@ -76,17 +92,51 @@ export const db = {
     saveStore();
   },
   getConfig: () => store.config,
-  updateConfig: (cfg: Partial<StoreData['config']>) => {
-    store.config = { ...store.config, ...cfg };
+  getPublicConfig: (): WidgetConfig => ({
+    ...DEFAULT_WIDGET_CONFIG,
+    ...store.config,
+    starterPrompts: Array.isArray(store.config?.starterPrompts)
+      ? [...store.config.starterPrompts]
+      : [...DEFAULT_WIDGET_CONFIG.starterPrompts],
+  }),
+  updateConfig: (cfg: Partial<WidgetConfig>) => {
+    store.config = { ...DEFAULT_WIDGET_CONFIG, ...store.config, ...cfg };
     saveStore();
-  }
+  },
+  getFileSearchStoreName: () => store.fileSearchStoreName,
+  setFileSearchStoreName: (name: string | undefined) => {
+    store.fileSearchStoreName = name;
+    saveStore();
+  },
+  getSiteMap: () => store.siteMap,
+  upsertSiteMapEntry: (entry: SiteMapEntry) => {
+    store.siteMap = store.siteMap.filter(e => e.url !== entry.url && e.path !== entry.path);
+    store.siteMap.push(entry);
+    saveStore();
+  },
+  getAdminPasswordHash: () => store.adminPasswordHash,
+  setAdminPasswordHash: (hash: string) => {
+    store.adminPasswordHash = hash;
+    saveStore();
+  },
 };
 
 
 export interface SessionState {
   lastInteractionId?: string;
   pendingToolCalls?: any[];
+  isAdmin?: boolean;
+  adminSince?: string;
+  lastScreenshot?: {
+    mimeType: string;
+    data: string;
+    capturedAt: string;
+    url: string;
+  };
+  history?: Array<{ role: 'user' | 'assistant'; text: string }>;
 }
+
+const MAX_SESSION_HISTORY = 40;
 const sessions = new Map<string, SessionState>();
 export const sessionStore = {
   get: (sessionId: string) => {
@@ -94,11 +144,21 @@ export const sessionStore = {
     return sessions.get(sessionId)!;
   },
   reset: (sessionId: string) => {
-    sessions.set(sessionId, { lastInteractionId: undefined, pendingToolCalls: undefined });
+    sessions.set(sessionId, {
+      lastInteractionId: undefined,
+      pendingToolCalls: undefined,
+      isAdmin: false,
+      adminSince: undefined,
+      lastScreenshot: undefined,
+      history: undefined,
+    });
   },
   update: (sessionId: string, state: Partial<SessionState>) => {
     const s = sessionStore.get(sessionId);
     Object.assign(s, state);
+    if (Array.isArray(s.history) && s.history.length > MAX_SESSION_HISTORY) {
+      s.history = s.history.slice(-MAX_SESSION_HISTORY);
+    }
   }
 };
 

@@ -1,17 +1,21 @@
 import { ActionProposal, ActionResult } from '../shared/contracts';
 import { getElementById, collectSnapshot } from './collector';
 import { AssistantCursor } from './cursor';
+import { capturePageScreenshot } from './screenshot';
 
 let cursor: AssistantCursor | null = null;
 export function setCursor(c: AssistantCursor) {
   cursor = c;
 }
 
-export async function executeAction(action: ActionProposal, onConfirmRequest: (a: ActionProposal) => Promise<boolean>): Promise<ActionResult> {
+export async function executeAction(
+  action: ActionProposal,
+  onConfirmRequest: (a: ActionProposal) => Promise<boolean>
+): Promise<ActionResult> {
   const result: ActionResult = {
     actionId: action.actionId,
     taskId: action.taskId,
-    status: 'outcome_unknown'
+    status: 'outcome_unknown',
   };
 
   try {
@@ -29,10 +33,23 @@ export async function executeAction(action: ActionProposal, onConfirmRequest: (a
       result.status = 'success';
       return result;
     }
-    
+
     if (action.type === 'search_site') {
-       result.status = 'success';
-       return result;
+      result.status = 'success';
+      return result;
+    }
+
+    if (action.type === 'capture_screenshot') {
+      const shot = await capturePageScreenshot();
+      result.status = 'success';
+      result.screenshot = {
+        mimeType: shot.mimeType,
+        data: shot.data,
+        width: shot.width,
+        height: shot.height,
+      };
+      result.snapshot = collectSnapshot();
+      return result;
     }
 
     if (!action.targetElementId) {
@@ -58,7 +75,6 @@ export async function executeAction(action: ActionProposal, onConfirmRequest: (a
     }
 
     if (action.type === 'scroll_to' || action.type === 'highlight') {
-      // Handled by moveToElement mostly, keep success.
       result.status = 'success';
     } else if (action.type === 'click') {
       if (cursor) cursor.clickRipple();
@@ -67,9 +83,9 @@ export async function executeAction(action: ActionProposal, onConfirmRequest: (a
     } else if (action.type === 'fill') {
       if (cursor) cursor.clickRipple();
       const input = el as HTMLInputElement;
-      const nativeInputValueSetter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value")?.set;
-      const nativeTextAreaValueSetter = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, "value")?.set;
-      
+      const nativeInputValueSetter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')?.set;
+      const nativeTextAreaValueSetter = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value')?.set;
+
       if (input.tagName === 'TEXTAREA' && nativeTextAreaValueSetter) {
         nativeTextAreaValueSetter.call(input, action.arguments.value);
       } else if (nativeInputValueSetter) {
@@ -77,14 +93,14 @@ export async function executeAction(action: ActionProposal, onConfirmRequest: (a
       } else {
         input.value = action.arguments.value;
       }
-      
+
       input.dispatchEvent(new Event('input', { bubbles: true }));
       input.dispatchEvent(new Event('change', { bubbles: true }));
       result.status = 'success';
     } else if (action.type === 'select') {
       if (cursor) cursor.clickRipple();
       const select = el as HTMLSelectElement;
-      const nativeSelectValueSetter = Object.getOwnPropertyDescriptor(window.HTMLSelectElement.prototype, "value")?.set;
+      const nativeSelectValueSetter = Object.getOwnPropertyDescriptor(window.HTMLSelectElement.prototype, 'value')?.set;
       if (nativeSelectValueSetter) {
         nativeSelectValueSetter.call(select, action.arguments.value);
       } else {
@@ -96,11 +112,11 @@ export async function executeAction(action: ActionProposal, onConfirmRequest: (a
       if (cursor) cursor.clickRipple();
       const input = el as HTMLInputElement;
       const targetChecked = Boolean(action.arguments.checked);
-      
+
       if (input.checked !== targetChecked) {
         input.click();
         if (input.checked !== targetChecked) {
-          const nativeInputCheckedSetter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "checked")?.set;
+          const nativeInputCheckedSetter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'checked')?.set;
           if (nativeInputCheckedSetter) {
             nativeInputCheckedSetter.call(input, targetChecked);
           } else {
@@ -110,7 +126,7 @@ export async function executeAction(action: ActionProposal, onConfirmRequest: (a
           input.dispatchEvent(new Event('change', { bubbles: true }));
         }
       }
-      
+
       result.status = 'success';
     } else if (action.type === 'submit_form') {
       if (cursor) cursor.clickRipple();
@@ -123,13 +139,12 @@ export async function executeAction(action: ActionProposal, onConfirmRequest: (a
       }
       result.status = 'success';
     }
-
   } catch (err: any) {
     result.status = 'blocked';
     result.error = err.message;
     if (cursor) cursor.hide();
   }
-  
+
   result.snapshot = collectSnapshot();
   return result;
 }

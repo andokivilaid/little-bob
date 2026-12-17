@@ -19,6 +19,15 @@ export const SnapshotElementSchema = z.object({
   options: z.array(z.object({ value: z.string(), label: z.string(), selected: z.boolean() })).optional(),
   validationError: z.string().optional(),
   agentId: z.string().optional(),
+  placeholder: z.string().optional(),
+  inputType: z.string().optional(),
+  section: z.string().optional(),
+  rect: z.object({
+    x: z.number(),
+    y: z.number(),
+    width: z.number(),
+    height: z.number(),
+  }).optional(),
 });
 export type SnapshotElement = z.infer<typeof SnapshotElementSchema>;
 
@@ -44,8 +53,23 @@ export const PageSnapshotSchema = z.object({
   }),
   elements: z.array(SnapshotElementSchema),
   forms: z.array(z.any()),
+  siteLinks: z.array(z.object({
+    text: z.string(),
+    href: z.string(),
+    path: z.string(),
+  })).optional(),
 });
 export type PageSnapshot = z.infer<typeof PageSnapshotSchema>;
+
+export const AttachmentPayloadSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  mimeType: z.string(),
+  size: z.number(),
+  data: z.string(),
+  kind: z.enum(['image', 'document', 'audio', 'screenshot']),
+});
+export type AttachmentPayload = z.infer<typeof AttachmentPayloadSchema>;
 
 export const ActionProposalSchema = z.object({
   actionId: z.string(),
@@ -53,7 +77,7 @@ export const ActionProposalSchema = z.object({
   documentId: z.string(),
   navigationId: z.string(),
   expectedRevision: z.number(),
-  type: z.enum(['inspect_page', 'inspect_element', 'navigate', 'scroll_to', 'highlight', 'click', 'fill', 'select', 'set_checked', 'wait_for', 'submit_form', 'search_site']),
+  type: z.enum(['inspect_page', 'inspect_element', 'navigate', 'scroll_to', 'highlight', 'click', 'fill', 'select', 'set_checked', 'wait_for', 'submit_form', 'search_site', 'capture_screenshot']),
   targetElementId: z.string().optional(),
   arguments: z.any().optional(),
   expectedOutcome: z.string(),
@@ -67,18 +91,59 @@ export const ActionResultSchema = z.object({
   taskId: z.string(),
   status: z.enum(['success', 'blocked', 'stale_target', 'ambiguous_target', 'user_interrupted', 'timeout', 'outcome_unknown']),
   snapshot: PageSnapshotSchema.optional(),
+  screenshot: z.object({
+    mimeType: z.string(),
+    data: z.string(),
+    width: z.number(),
+    height: z.number(),
+  }).optional(),
   error: z.string().optional(),
 });
 export type ActionResult = z.infer<typeof ActionResultSchema>;
 
 export const StreamEventSchema = z.object({
   id: z.string(),
-  type: z.enum(['message', 'action_proposal', 'action_status', 'citation', 'pause', 'failure', 'task_completion', 'status', 'text_delta']),
+  type: z.enum(['message', 'action_proposal', 'action_status', 'citation', 'pause', 'failure', 'task_completion', 'status', 'text_delta', 'config_updated', 'admin_status', 'audio_ready']),
   payload: z.any(),
 });
 export type StreamEvent = z.infer<typeof StreamEventSchema>;
 
 export type AssistantMode = 'auto' | 'answer' | 'guide' | 'assist';
+
+export const CursorSpeedSchema = z.enum(['instant', 'fast', 'normal', 'slow']);
+export type CursorSpeed = z.infer<typeof CursorSpeedSchema>;
+
+export const DEFAULT_STARTER_PROMPTS = [
+  'Explain policy exclusions',
+  'Help me fill the quote form',
+  'Take a screenshot of this page',
+];
+
+export const WidgetConfigSchema = z.object({
+  requireConfirmation: z.boolean().default(true),
+  allowAssistMode: z.boolean().default(true),
+  animatedCursor: z.boolean().default(true),
+  pauseOnClose: z.boolean().default(true),
+  brandColor: z.string().default('#2563eb'),
+  welcomeMessage: z.string().default('How can I help you today?'),
+  widgetTitle: z.string().default('Assistant'),
+  excludeSelectors: z.string().default(''),
+  redactSelectors: z.string().default(''),
+  cursorSpeed: CursorSpeedSchema.default('normal'),
+  cursorDurationMs: z.number().min(0).max(3000).optional(),
+  showCursorLabel: z.boolean().default(true),
+  voiceEnabled: z.boolean().default(true),
+  autoSpeak: z.boolean().default(false),
+  voiceRate: z.number().min(0.25).max(4).default(1.0),
+  voiceName: z.string().default(''),
+  allowScreenshots: z.boolean().default(true),
+  autoIndexOnLoad: z.boolean().default(true),
+  customInstructions: z.string().default(''),
+  starterPrompts: z.array(z.string()).default(() => [...DEFAULT_STARTER_PROMPTS]),
+});
+export type WidgetConfig = z.infer<typeof WidgetConfigSchema>;
+
+export const DEFAULT_WIDGET_CONFIG: WidgetConfig = WidgetConfigSchema.parse({});
 
 export interface SourceRecord {
   sourceId: string;
@@ -89,6 +154,18 @@ export interface SourceRecord {
   effectiveDate: string;
   fetchedAt: string;
   hash: string;
+  geminiDocumentName?: string;
+  sourceType?: 'crawl' | 'upload';
+  mimeType?: string;
+}
+
+export interface SiteMapEntry {
+  url: string;
+  path: string;
+  title: string;
+  headings: string[];
+  interactiveSummary: string[];
+  updatedAt: string;
 }
 
 export interface CrawlJob {

@@ -1,11 +1,26 @@
 import { WidgetUI } from './ui';
-import { collectSnapshot, resetNavigation, setConfig, getElementById } from './collector';
+import { collectSnapshot, resetNavigation, setConfig as setCollectorConfig, getElementById } from './collector';
 import { executeAction, setCursor } from './executor';
 import { AssistantCursor } from './cursor';
-import { AssistantMode } from '../shared/contracts';
+import { capturePageScreenshot } from './screenshot';
+import { AssistantMode, AttachmentPayload } from '../shared/contracts';
+
+function redactAdminLoginMessage(text: string): string {
+  const loginPatterns = [
+    /\b(?:my\s+)?(?:admin\s+)?password\s*(?:is|:|=)\s*\S+/i,
+    /\bunlock\s+admin\s+(?:with\s+)?\S+/i,
+    /\blogin\s+as\s+admin\s+password\s+\S+/i,
+  ];
+  for (const re of loginPatterns) {
+    if (re.test(text)) {
+      return 'Admin login: ••••••••';
+    }
+  }
+  return text;
+}
 
 if ((window as any).__WEBSITE_AGENT_MOUNTED__) {
-  console.warn("Website Agent already mounted.");
+  console.warn('Website Agent already mounted.');
 } else {
   (window as any).__WEBSITE_AGENT_MOUNTED__ = true;
 
@@ -17,86 +32,152 @@ if ((window as any).__WEBSITE_AGENT_MOUNTED__) {
     private apiBase: string;
     private cursor: AssistantCursor;
     public config: any = {};
+    private abortController: AbortController | null = null;
 
     constructor() {
-      const script = document.currentScript as HTMLScriptElement;
-      this.projectId = script?.getAttribute('data-project-id') || document.querySelector('script[src*="widget.js"]')?.getAttribute('data-project-id') || 'site_demo_nordic_travel';
-      
+      const script = document.currentScript as HTMLScriptElement | null;
+      this.projectId =
+        script?.getAttribute('data-project-id') ||
+        document.querySelector('script[src*="widget.js"]')?.getAttribute('data-project-id') ||
+        'site_demo_nordic_travel';
+
       const scriptSrc = script?.src;
-      this.apiBase = script?.getAttribute('data-api-base') || (scriptSrc ? new URL(scriptSrc).origin : window.location.origin);
-      
+      this.apiBase =
+        script?.getAttribute('data-api-base') ||
+        (scriptSrc ? new URL(scriptSrc).origin : window.location.origin);
+
       this.sessionId = sessionStorage.getItem('agent_session_id');
 
       this.cursor = new AssistantCursor();
       setCursor(this.cursor);
 
       this.ui = new WidgetUI(
-        (msg) => this.sendMessage(msg),
-        (mode) => this.handleModeChange(mode),
+        (msg, attachments) => this.sendMessage(msg, attachments),
+        mode => this.handleModeChange(mode),
         this.projectId,
         this.apiBase
       );
 
-      this.ui.onAdminSave = async (cfg) => {
-        this.config = { ...this.config, ...cfg };
-        setConfig(this.config);
-        this.cursor.setEnabled(this.config.animatedCursor !== false);
+      this.ui.stopGeneration = () => this.stopGeneration();
+
+      this.ui.onScreenshotRequest = async () => {
+        try {
+          const shot = await capturePageScreenshot();
+          return {
+            id: crypto.randomUUID(),
+            name: `screenshot-${Date.now()}.jpg`,
+            mimeType: shot.mimeType,
+            size: Math.round((shot.data.length * 3) / 4),
+            data: shot.data,
+            kind: 'screenshot',
+          };
+        } catch {
+          return null;
+        }
+      };
+
+      this.ui.onAdminAuth = async (action, password) => {
+        if (!this.sessionId) await this.initSession();
+        try {
+          const res = await fetch(`${this.apiBase}/api/v1/admin/auth`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              action,
+              sessionId: this.sessionId,
+              password,
+            }),
+          });
+          if (!res.ok) return false;
+          const data = await res.json();
+          return Boolean(data.authenticated);
+        } catch {
+          return false;
+        }
+      };
+
+      this.ui.onAdminSave = async cfg => {
+        this.applyLiveConfig(cfg);
         try {
           const res = await fetch(`${this.apiBase}/api/v1/admin/overview`, {
             method: 'PATCH',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(cfg)
+            body: JSON.stringify(cfg),
           });
           return res.ok;
         } catch (e) {
-          console.error("Admin save failed", e);
+          console.error('Admin save failed', e);
           return false;
         }
       };
 
       this.ui.onCrawl = async () => {
-         try {
-           const origin = window.location.origin;
-           const res = await fetch(`${this.apiBase}/api/v1/admin/crawl-jobs`, {
-             method: 'POST',
-             headers: { 'Content-Type': 'application/json' },
-             body: JSON.stringify({ 
-                origin, 
-                urls: [`${origin}/`, `${origin}/conditions`, `${origin}/faq`] 
-             })
-           });
-           
-           if (res.ok) {
-             const { jobId } = await res.json();
-             
-             // Poll for up to 5s
-             for (let i = 0; i < 5; i++) {
-                await new Promise(r => setTimeout(r, 1000));
-                if (!jobId) break; // if API didn't return jobId, just wait 1s
-                try {
-                   const statusRes = await fetch(`${this.apiBase}/api/v1/admin/crawl-jobs/${jobId}`);
-                   if (statusRes.ok) {
-                      const statusData = await statusRes.json();
-                      if (statusData.status === 'ready') break;
-                   }
-                } catch(e) {}
-             }
+        try {
+          const origin = window.location.origin;
+          const snap = this.getSnapshot();
+          const discoveredUrls = (snap.siteLinks || []).map(l => l.href);
+          const seedUrls = Array.from(
+            new Set([`${origin}/`, `${origin}/conditions`, `${origin}/faq`, ...discoveredUrls])
+          ).slice(0, 25);
 
-             const overviewRes = await fetch(`${this.apiBase}/api/v1/admin/overview`);
-             const data = await overviewRes.json();
-             (window as any).__lastCrawlCount = data.sources?.length || 0;
-             (window as any).__lastCrawlSources = data.sources || [];
-             
-             return { count: data.sources?.length || 0, sources: data.sources || [] };
-           }
-         } catch (e) {
-           console.error("Crawl request failed", e);
-         }
-         return { count: 0, sources: [] };
+          const res = await fetch(`${this.apiBase}/api/v1/admin/crawl-jobs`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              origin,
+              urls: seedUrls,
+            }),
+          });
+
+          if (res.ok) {
+            const { jobId } = await res.json();
+            for (let i = 0; i < 5; i++) {
+              await new Promise(r => setTimeout(r, 1000));
+              if (!jobId) break;
+              try {
+                const statusRes = await fetch(`${this.apiBase}/api/v1/admin/crawl-jobs/${jobId}`);
+                if (statusRes.ok) {
+                  const statusData = await statusRes.json();
+                  if (statusData.status === 'ready') break;
+                }
+              } catch {
+                // Ignore polling error
+              }
+            }
+
+            const overviewRes = await fetch(`${this.apiBase}/api/v1/admin/overview`);
+            const data = await overviewRes.json();
+            (window as any).__lastCrawlCount = data.sources?.length || 0;
+            (window as any).__lastCrawlSources = data.sources || [];
+
+            return { count: data.sources?.length || 0, sources: data.sources || [] };
+          }
+        } catch (e) {
+          console.error('Crawl request failed', e);
+        }
+        return { count: 0, sources: [] };
       };
 
       this.setupObservers();
       this.initSession();
+    }
+
+    private applyLiveConfig(cfg: any) {
+      if (!cfg) return;
+      this.config = { ...this.config, ...cfg };
+      this.ui.applyConfig(this.config);
+      setCollectorConfig(this.config);
+      this.cursor.configure({
+        enabled: this.config.animatedCursor !== false,
+        speed: this.config.cursorSpeed,
+        durationMs: this.config.cursorDurationMs,
+        brandColor: this.config.brandColor,
+        showLabel: this.config.showCursorLabel !== false,
+      });
+    }
+
+    public setConfig(cfg: any) {
+      this.applyLiveConfig(cfg);
     }
 
     private setupObservers() {
@@ -115,14 +196,14 @@ if ((window as any).__WEBSITE_AGENT_MOUNTED__) {
 
       window.addEventListener('popstate', handleNav);
       window.addEventListener('hashchange', handleNav);
-      
+
       const pushState = history.pushState;
-      history.pushState = function(...args) {
+      history.pushState = function (...args) {
         pushState.apply(this, args);
         handleNav();
       };
       const replaceState = history.replaceState;
-      history.replaceState = function(...args) {
+      history.replaceState = function (...args) {
         replaceState.apply(this, args);
         handleNav();
       };
@@ -133,67 +214,94 @@ if ((window as any).__WEBSITE_AGENT_MOUNTED__) {
         const res = await fetch(`${this.apiBase}/api/v1/sessions`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ projectId: this.projectId, sessionId: this.sessionId })
+          body: JSON.stringify({ projectId: this.projectId, sessionId: this.sessionId }),
         });
         const data = await res.json();
         this.sessionId = data.sessionId;
         sessionStorage.setItem('agent_session_id', this.sessionId!);
 
         if (data.config) {
-          this.config = data.config;
-          this.ui.applyConfig(data.config);
+          this.applyLiveConfig(data.config);
           this.ui.populateAdmin();
-          setConfig(data.config);
-          this.cursor.setEnabled(data.config.animatedCursor !== false);
+        }
+        if (typeof data.isAdmin === 'boolean') {
+          this.ui.setAdminState(data.isAdmin);
         }
 
-        // Restore UI state
+        if (
+          data.config?.autoIndexOnLoad !== false &&
+          data.sourcesCount === 0 &&
+          typeof window !== 'undefined'
+        ) {
+          const origin = window.location.origin;
+          const snap = this.getSnapshot();
+          const discovered = (snap.siteLinks || []).map(l => l.href);
+          const seedUrls = Array.from(new Set([`${origin}/`, ...discovered])).slice(0, 20);
+          fetch(`${this.apiBase}/api/v1/admin/crawl-jobs`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ origin, urls: seedUrls }),
+          }).catch(() => {});
+        }
+
         if (sessionStorage.getItem('agent_panel_open') === 'true') {
           this.open();
         }
 
         const msgs = JSON.parse(sessionStorage.getItem('agent_messages') || '[]');
-        msgs.forEach((m: any) => this.ui.appendMessage(m.sender, m.text, m.type));
-        
-        setTimeout(() => this.resumePendingTask(), 400);
+        msgs.forEach((m: any) => this.ui.appendMessage(m.sender, m.text, m.type, m.attachments));
 
+        setTimeout(() => this.resumePendingTask(), 400);
       } catch (err) {
-        console.error("Agent init failed", err);
+        console.error('Agent init failed', err);
       }
     }
 
-    private persistMessage(sender: string, text: string, type: 'user' | 'agent' | 'system') {
+    private persistMessage(
+      sender: string,
+      text: string,
+      type: 'user' | 'agent' | 'system',
+      attachments?: AttachmentPayload[]
+    ) {
       const msgs = JSON.parse(sessionStorage.getItem('agent_messages') || '[]');
-      msgs.push({ sender, text, type });
+      msgs.push({
+        sender,
+        text,
+        type,
+        attachments: attachments?.map(a => ({ ...a, data: a.data.slice(0, 200000) })),
+      });
       sessionStorage.setItem('agent_messages', JSON.stringify(msgs));
     }
 
-    public open() { 
+    public open() {
       sessionStorage.setItem('agent_panel_open', 'true');
-      this.ui.togglePanel(true); 
+      this.ui.togglePanel(true);
     }
 
-    public close() { 
+    public close() {
       sessionStorage.setItem('agent_panel_open', 'false');
-      this.ui.togglePanel(false); 
+      this.ui.togglePanel(false);
       if (this.config.pauseOnClose !== false) {
-         this.cursor.hide();
+        this.cursor.hide();
       }
     }
 
-    public setMode(mode: AssistantMode) { this.ui.mode = mode; }
-    
+    public setMode(mode: AssistantMode) {
+      this.ui.mode = mode;
+    }
+
     public setIdentityEpoch(epoch: number) {
       sessionStorage.setItem('agent_identity_epoch', epoch.toString());
       this.resetPrivateSession();
     }
-    
+
     public resetPrivateSession() {
       sessionStorage.removeItem('agent_session_id');
       sessionStorage.removeItem('agent_messages');
       sessionStorage.removeItem('agent_pending_task');
       this.sessionId = null;
-      this.ui.clearMessages(); 
+      this.ui.setAdminState(false);
+      this.ui.clearMessages();
       this.initSession();
       this.ui.appendMessage('System', 'Private session reset.', 'system');
     }
@@ -202,11 +310,16 @@ if ((window as any).__WEBSITE_AGENT_MOUNTED__) {
       return collectSnapshot();
     }
 
-    public sendMessage(text: string) {
+    public async captureScreenshot() {
+      return await capturePageScreenshot();
+    }
+
+    public sendMessage(text: string, attachments?: AttachmentPayload[]) {
       this.open();
-      this.ui.appendMessage('You', text, 'user');
-      this.persistMessage('You', text, 'user');
-      this.handleSendMessage(text);
+      const displayText = redactAdminLoginMessage(text);
+      this.ui.appendMessage('You', displayText, 'user', attachments);
+      this.persistMessage('You', displayText, 'user', attachments);
+      this.handleSendMessage(text, false, attachments);
     }
 
     private async handleModeChange(mode: AssistantMode) {
@@ -218,258 +331,322 @@ if ((window as any).__WEBSITE_AGENT_MOUNTED__) {
       if (pendingTask && pendingTask !== 'null') {
         const msg = pendingTask;
         sessionStorage.removeItem('agent_pending_task');
-        
+
         for (let i = 0; i < 20; i++) {
-           const snap = this.getSnapshot();
-           if (snap.elements && snap.elements.length > 0) break;
-           await new Promise(r => setTimeout(r, 100));
+          const snap = this.getSnapshot();
+          if (snap.elements && snap.elements.length > 0) break;
+          await new Promise(r => setTimeout(r, 100));
         }
 
         await this.handleSendMessage(msg, true);
       }
     }
 
-    
-    private abortController: AbortController | null = null;
-
-    private async handleSendMessage(message: string, isResume = false) {
+    private async handleSendMessage(
+      message: string,
+      isResume = false,
+      attachments?: AttachmentPayload[],
+      extraBody?: { screenshot?: { mimeType: string; data: string; width: number; height: number }; actionFeedback?: string }
+    ) {
       if (!this.sessionId) await this.initSession();
-      if (!isResume) sessionStorage.setItem('agent_pending_task', message);
+      if (!isResume && !extraBody) {
+        const safePending = redactAdminLoginMessage(message);
+        if (safePending === message) {
+          sessionStorage.setItem('agent_pending_task', message);
+        }
+      }
 
       try {
         const snapshot = this.getSnapshot();
-        
+        const screenshotAtt = attachments?.find(a => a.kind === 'screenshot');
+        const payloadScreenshot =
+          extraBody?.screenshot ||
+          (screenshotAtt
+            ? {
+                mimeType: screenshotAtt.mimeType,
+                data: screenshotAtt.data,
+                width: 1280,
+                height: 720,
+              }
+            : undefined);
+
         this.abortController = new AbortController();
         const res = await fetch(`${this.apiBase}/api/v1/messages`, {
           method: 'POST',
-          headers: { 
-              'Content-Type': 'application/json',
-              'Accept': 'text/event-stream'
+          headers: {
+            'Content-Type': 'application/json',
+            Accept: 'text/event-stream',
           },
           body: JSON.stringify({
             sessionId: this.sessionId,
             message,
             mode: this.ui.mode,
-            snapshot
+            snapshot,
+            attachments: attachments && attachments.length > 0 ? attachments : undefined,
+            screenshot: payloadScreenshot,
+            actionFeedback: extraBody?.actionFeedback,
           }),
-          signal: this.abortController.signal
+          signal: this.abortController.signal,
         });
-        
-        if (!res.ok) throw new Error("API response not ok");
 
-        // UI stream handler
+        if (!res.ok) throw new Error('API response not ok');
+
         const contentType = res.headers.get('Content-Type') || '';
         if (contentType.includes('text/event-stream') && res.body) {
-             const reader = res.body.getReader();
-             const decoder = new TextDecoder();
-             let buffer = '';
-             let navigated = false;
-             let currentMessageId = '';
-             let currentText = '';
-             let lastCitations: any[] = [];
-             
-             this.ui.showThinking();
-             
-             try {
-                 while (true) {
-                     const { value, done } = await reader.read();
-                     if (done) break;
-                     
-                     buffer += decoder.decode(value, { stream: true });
-                     const frames = buffer.split(/\r?\n\r?\n/);
-                     buffer = frames.pop() || '';
-                     
-                     for (const frame of frames) {
-                         let eventType = '';
-                         const dataLines: string[] = [];
-                         for (const line of frame.split(/\r?\n/)) {
-                             if (line.startsWith('event:')) eventType = line.slice(6).trim();
-                             else if (line.startsWith('data:')) dataLines.push(line.slice(5).trim());
-                         }
-                         const eventData = dataLines.join('\n');
-                         if (!eventType || !eventData) continue;
-                         
-                         const payload = JSON.parse(eventData);
-                         this.ui.hideThinking();
-                         if (eventType === 'status') {
-                             this.ui.updateStatus(payload.label);
-                         } else if (eventType === 'text_delta') {
-                             this.ui.clearStatus();
-                             if (!currentMessageId) {
-                                 currentMessageId = crypto.randomUUID();
-                                 this.ui.startStreamingMessage(currentMessageId);
-                             }
-                             currentText += payload.delta;
-                             this.ui.updateStreamingMessage(currentMessageId, currentText, lastCitations);
-                         } else if (eventType === 'citation') {
-                             lastCitations.push(payload);
-                             if (currentMessageId) {
-                                 this.ui.updateStreamingMessage(currentMessageId, currentText, lastCitations);
-                             }
-                         } else if (eventType === 'action_proposal') {
-                             this.ui.clearStatus();
-                             let willNavigate = payload.type === 'navigate';
-                             if (payload.type === 'click' && payload.targetElementId) {
-                                 const el = getElementById(payload.targetElementId);
-                                 if (el && (el.tagName === 'A' || el.closest('a'))) {
-                                     willNavigate = true;
-                                 }
-                             }
-                             if (willNavigate) {
-                                 sessionStorage.setItem('agent_pending_task', message);
-                                 sessionStorage.setItem('agent_panel_open', 'true');
-                                 navigated = true;
-                             }
-                             await this.processAction(payload, message);
-                         } else if (eventType === 'task_completion') {
-                             if (!navigated) {
-                                 sessionStorage.removeItem('agent_pending_task');
-                             }
-                             this.ui.endStreamingMessage(currentMessageId);
-                             if (currentText) {
-                                 const finalHtml = this.ui.formatMessageWithCitations(currentText, lastCitations);
-                                 this.persistMessage('Agent', finalHtml, 'agent');
-                             }
-                             currentMessageId = '';
-                             currentText = '';
-                             lastCitations = [];
-                         }
-                     }
-                 }
-                 
-                 if (buffer.trim()) {
-                     const frame = buffer.trim();
-                     let eventType = '';
-                     const dataLines = [];
-                     for (const line of frame.split(/\r?\n/)) {
-                         if (line.startsWith('event:')) eventType = line.slice(6).trim();
-                         else if (line.startsWith('data:')) dataLines.push(line.slice(5).trim());
-                     }
-                     const eventData = dataLines.join('\n');
-                     if (eventType && eventData) {
-                         try {
-                             const payload = JSON.parse(eventData);
-                             if (eventType === 'text_delta') {
-                                 currentText += payload.delta;
-                                 if (currentMessageId) this.ui.updateStreamingMessage(currentMessageId, currentText, lastCitations);
-                             } else if (eventType === 'task_completion') {
-                                 if (!navigated) sessionStorage.removeItem('agent_pending_task');
-                             }
-                         } catch(e) {}
-                     }
-                 }
+          const reader = res.body.getReader();
+          const decoder = new TextDecoder();
+          let buffer = '';
+          let navigated = false;
+          let currentMessageId = '';
+          let currentText = '';
+          let lastCitations: any[] = [];
 
-                 if (currentText) {
-                     if (currentMessageId) this.ui.endStreamingMessage(currentMessageId);
-                     const finalHtml = this.ui.formatMessageWithCitations(currentText, lastCitations);
-                     this.persistMessage('Agent', finalHtml, 'agent');
-                     currentMessageId = '';
-                     currentText = '';
-                     lastCitations = [];
-                 }
-             } catch (err: any) {
-                 if (err.name === 'AbortError') {
-                     this.ui.appendMessage('System', 'Stopped.', 'system');
-                 } else {
-                     throw err;
-                 }
-             } finally {
-                 this.abortController = null;
-                 this.ui.clearStatus();
-             }
+          this.ui.showThinking();
+
+          try {
+            while (true) {
+              const { value, done } = await reader.read();
+              if (done) break;
+
+              buffer += decoder.decode(value, { stream: true });
+              const frames = buffer.split(/\r?\n\r?\n/);
+              buffer = frames.pop() || '';
+
+              for (const frame of frames) {
+                let eventType = '';
+                const dataLines: string[] = [];
+                for (const line of frame.split(/\r?\n/)) {
+                  if (line.startsWith('event:')) eventType = line.slice(6).trim();
+                  else if (line.startsWith('data:')) dataLines.push(line.slice(5).trim());
+                }
+                const eventData = dataLines.join('\n');
+                if (!eventType || !eventData) continue;
+
+                const payload = JSON.parse(eventData);
+                this.ui.hideThinking();
+
+                if (eventType === 'status') {
+                  this.ui.updateStatus(payload.label);
+                } else if (eventType === 'config_updated') {
+                  this.applyLiveConfig(payload.config || payload);
+                } else if (eventType === 'admin_status') {
+                  this.ui.setAdminState(Boolean(payload.isAdmin));
+                } else if (eventType === 'text_delta') {
+                  this.ui.clearStatus();
+                  if (!currentMessageId) {
+                    currentMessageId = crypto.randomUUID();
+                    this.ui.startStreamingMessage(currentMessageId);
+                  }
+                  currentText += payload.delta;
+                  this.ui.updateStreamingMessage(currentMessageId, currentText, lastCitations);
+                } else if (eventType === 'citation') {
+                  lastCitations.push(payload);
+                  if (currentMessageId) {
+                    this.ui.updateStreamingMessage(currentMessageId, currentText, lastCitations);
+                  }
+                } else if (eventType === 'action_proposal') {
+                  this.ui.clearStatus();
+                  let willNavigate = payload.type === 'navigate';
+                  if (payload.type === 'click' && payload.targetElementId) {
+                    const el = getElementById(payload.targetElementId);
+                    if (el && (el.tagName === 'A' || el.closest('a'))) {
+                      willNavigate = true;
+                    }
+                  }
+                  if (willNavigate) {
+                    sessionStorage.setItem('agent_pending_task', message);
+                    sessionStorage.setItem('agent_panel_open', 'true');
+                    navigated = true;
+                  }
+                  await this.processAction(payload, message);
+                } else if (eventType === 'task_completion') {
+                  if (!navigated) {
+                    sessionStorage.removeItem('agent_pending_task');
+                  }
+                  this.ui.endStreamingMessage(currentMessageId);
+                  if (currentText) {
+                    this.persistMessage('Agent', currentText, 'agent');
+                    if (this.config.autoSpeak) {
+                      this.ui.speakText(currentText);
+                    }
+                  }
+                  currentMessageId = '';
+                  currentText = '';
+                  lastCitations = [];
+                }
+              }
+            }
+
+            if (buffer.trim()) {
+              const frame = buffer.trim();
+              let eventType = '';
+              const dataLines: string[] = [];
+              for (const line of frame.split(/\r?\n/)) {
+                if (line.startsWith('event:')) eventType = line.slice(6).trim();
+                else if (line.startsWith('data:')) dataLines.push(line.slice(5).trim());
+              }
+              const eventData = dataLines.join('\n');
+              if (eventType && eventData) {
+                try {
+                  const payload = JSON.parse(eventData);
+                  if (eventType === 'text_delta') {
+                    currentText += payload.delta;
+                    if (currentMessageId) this.ui.updateStreamingMessage(currentMessageId, currentText, lastCitations);
+                  } else if (eventType === 'task_completion') {
+                    if (!navigated) sessionStorage.removeItem('agent_pending_task');
+                  } else if (eventType === 'config_updated') {
+                    this.applyLiveConfig(payload.config || payload);
+                  } else if (eventType === 'admin_status') {
+                    this.ui.setAdminState(Boolean(payload.isAdmin));
+                  }
+                } catch {
+                  // Ignore trailing parse error
+                }
+              }
+            }
+
+            if (currentText) {
+              if (currentMessageId) this.ui.endStreamingMessage(currentMessageId);
+              this.persistMessage('Agent', currentText, 'agent');
+              if (this.config.autoSpeak) {
+                this.ui.speakText(currentText);
+              }
+              currentMessageId = '';
+              currentText = '';
+              lastCitations = [];
+            }
+          } catch (err: any) {
+            if (err.name === 'AbortError') {
+              this.ui.appendMessage('System', 'Stopped.', 'system');
+            } else {
+              throw err;
+            }
+          } finally {
+            this.abortController = null;
+            this.ui.clearStatus();
+          }
         } else {
-             // Fallback JSON handling
-             const data = await res.json();
-             await this.processEvents(data.events, message);
+          const data = await res.json();
+          await this.processEvents(data.events, message);
         }
       } catch (err: any) {
         if (err.name !== 'AbortError') {
-            this.ui.appendMessage('System', 'Failed to reach agent service.', 'system');
+          this.ui.appendMessage('System', 'Failed to reach agent service.', 'system');
         }
       }
     }
 
     public stopGeneration() {
-        if (this.abortController) {
-            this.abortController.abort();
-            this.abortController = null;
-        }
+      if (this.abortController) {
+        this.abortController.abort();
+        this.abortController = null;
+      }
     }
 
     private async processAction(payload: any, originalMessage: string) {
-       payload.requiresConfirmation = payload.type === 'submit_form' && this.config.requireConfirmation !== false;
-       
-       let willNavigate = payload.type === 'navigate';
-       if (payload.type === 'click' && payload.targetElementId) {
-          const el = getElementById(payload.targetElementId);
-          if (el && (el.tagName === 'A' || el.closest('a'))) {
-              willNavigate = true;
+      payload.requiresConfirmation = payload.type === 'submit_form' && this.config.requireConfirmation !== false;
+
+      let willNavigate = payload.type === 'navigate';
+      if (payload.type === 'click' && payload.targetElementId) {
+        const el = getElementById(payload.targetElementId);
+        if (el && (el.tagName === 'A' || el.closest('a'))) {
+          willNavigate = true;
+        }
+      }
+      if (willNavigate) {
+        sessionStorage.setItem('agent_pending_task', originalMessage);
+        sessionStorage.setItem('agent_panel_open', 'true');
+      }
+
+      this.ui.showActionProgress(payload);
+      const result = await executeAction(payload, async a => await this.ui.requestConfirmation(a));
+      this.ui.updateActionProgress(payload.actionId, result.status);
+
+      try {
+        fetch(`${this.apiBase}/api/v1/action-results`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(result),
+        }).catch(() => {});
+      } catch {
+        // Ignore
+      }
+
+      if (payload.type === 'capture_screenshot' && result.status === 'success' && result.screenshot) {
+        const att: AttachmentPayload = {
+          id: crypto.randomUUID(),
+          name: 'page-screenshot.jpg',
+          mimeType: result.screenshot.mimeType,
+          size: Math.round((result.screenshot.data.length * 3) / 4),
+          data: result.screenshot.data,
+          kind: 'screenshot',
+        };
+        this.ui.appendMessage('You', 'Captured page screenshot', 'user', [att]);
+        await this.handleSendMessage(
+          'Here is the captured screenshot of the current page.',
+          true,
+          undefined,
+          {
+            screenshot: result.screenshot,
+            actionFeedback: 'Here is the captured screenshot of the current page.',
           }
-       }
-       if (willNavigate) {
-          sessionStorage.setItem('agent_pending_task', originalMessage);
-          sessionStorage.setItem('agent_panel_open', 'true');
-       }
-
-       this.ui.showActionProgress(payload);
-       const result = await executeAction(payload, async (a) => await this.ui.requestConfirmation(a));
-       this.ui.updateActionProgress(payload.actionId, result.status);
-
-       try {
-           fetch(`${this.apiBase}/api/v1/action-results`, {
-               method: 'POST',
-               headers: { 'Content-Type': 'application/json' },
-               body: JSON.stringify(result)
-           }).catch(() => {});
-       } catch (e) {}
-       
-
+        );
+      }
     }
 
     private async processEvents(events: any[], originalMessage: string) {
       if (!events || !events.length) return;
-      
+
+      for (const ev of events) {
+        if (ev.type === 'config_updated') {
+          this.applyLiveConfig(ev.payload.config || ev.payload);
+        } else if (ev.type === 'admin_status') {
+          this.ui.setAdminState(Boolean(ev.payload.isAdmin));
+        }
+      }
+
       const msgEvent = events.find(e => e.type === 'message');
       const citations = events.filter(e => e.type === 'citation');
-      
+
       if (msgEvent || citations.length > 0) {
-         let citationsHtml = '';
-         if (citations.length > 0) {
-             const uniqueCitations = new Map();
-             for (const c of citations) {
-                 let url = c.payload.url.replace(/\/$/, '');
-                 if (!uniqueCitations.has(url)) {
-                     uniqueCitations.set(url, c.payload);
-                 }
-             }
-             const chips = Array.from(uniqueCitations.values()).map((c: any) => `<a href="${c.url}" target="_blank" rel="noopener noreferrer" style="display:inline-flex; align-items:center; gap:4px; margin-right:6px; margin-top:6px; padding:4px 10px; font-size:12px; background:#f1f5f9; color:#475569; border: 1px solid #e2e8f0; border-radius:16px; text-decoration:none;">📄 ${c.title}</a>`).join('');
-             citationsHtml = `<div style="margin-top: 12px; padding-top: 12px; border-top: 1px solid #f1f5f9;">${chips}</div>`;
-         }
-         
-         const msgText = msgEvent ? msgEvent.payload.text : '';
-         const fullHtml = `<div class="msg-body">${msgText}</div>${citationsHtml}`;
-         this.ui.appendMessage('Agent', fullHtml, 'agent');
-         this.persistMessage('Agent', fullHtml, 'agent');
+        const msgText = msgEvent ? msgEvent.payload.text : '';
+        const formatted = this.ui.formatMessageWithCitations(msgText, citations.map(c => c.payload));
+        this.ui.appendMessage('Agent', msgText, 'agent');
+        this.persistMessage('Agent', formatted || msgText, 'agent');
       }
 
       let navigated = false;
-      if (events.some(e => e.type === 'action_proposal' && (e.payload.type === 'navigate' || (e.payload.type === 'click' && (() => { const el = getElementById(e.payload.targetElementId); return el && (el.tagName === 'A' || el.closest('a')); })())))) {
-          navigated = true;
+      if (
+        events.some(
+          e =>
+            e.type === 'action_proposal' &&
+            (e.payload.type === 'navigate' ||
+              (e.payload.type === 'click' &&
+                (() => {
+                  const el = getElementById(e.payload.targetElementId);
+                  return el && (el.tagName === 'A' || el.closest('a'));
+                })()))
+        )
+      ) {
+        navigated = true;
       }
 
       for (const ev of events) {
         if (ev.type === 'action_proposal') {
           await this.processAction(ev.payload, originalMessage);
         } else if (ev.type === 'task_completion') {
-           if (!navigated) sessionStorage.removeItem('agent_pending_task');
+          if (!navigated) sessionStorage.removeItem('agent_pending_task');
+          if (this.config.autoSpeak && msgEvent?.payload?.text) {
+            this.ui.speakText(msgEvent.payload.text);
+          }
         }
       }
-      
+
       if (!navigated) {
-          sessionStorage.removeItem('agent_pending_task');
+        sessionStorage.removeItem('agent_pending_task');
       }
     }
   }
 
-(window as any).WebsiteAgent = new WebsiteAgentSDK();
+  (window as any).WebsiteAgent = new WebsiteAgentSDK();
 }

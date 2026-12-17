@@ -1,5 +1,6 @@
 'use client';
 import { useState, useEffect } from 'react';
+import Link from 'next/link';
 
 export default function Console() {
   const [status, setStatus] = useState("idle");
@@ -13,7 +14,18 @@ export default function Console() {
     } catch {}
   };
 
-  useEffect(() => { fetchOverview(); }, []);
+  useEffect(() => {
+    let active = true;
+    fetch('/api/v1/admin/overview')
+      .then(res => res.json())
+      .then(json => {
+        if (active) setData(json);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const crawl = async () => {
     setStatus("crawling");
@@ -78,6 +90,15 @@ export default function Console() {
             </div>
             <div className="flex justify-between border-b pb-1">
               <span>Animated Cursor</span> <strong>{data.config?.animatedCursor !== false ? 'Yes' : 'No'}</strong>
+            </div>
+            <div className="flex justify-between border-b pb-1">
+              <span>Cursor Speed</span> <strong className="capitalize">{data.config?.cursorSpeed || 'normal'}</strong>
+            </div>
+            <div className="flex justify-between border-b pb-1">
+              <span>Voice</span> <strong>{data.config?.voiceEnabled !== false ? (data.config?.autoSpeak ? 'Enabled (Auto-Speak)' : 'Enabled') : 'Disabled'}</strong>
+            </div>
+            <div className="flex justify-between border-b pb-1">
+              <span>Gemini File Search Store</span> <strong className="truncate max-w-[140px]" title={data.fileSearchStoreName || 'Not provisioned'}>{data.fileSearchEnabled ? (data.fileSearchStoreName ? 'Active' : 'Ready') : 'Disabled'}</strong>
             </div>
             <div className="flex justify-between border-b pb-1">
               <span>Require Confirm</span> <strong>{data.config?.requireConfirmation !== false ? 'Yes' : 'No'}</strong>
@@ -161,7 +182,7 @@ export default function Console() {
           </div>
         </>
       )}
-      <a href="/" className="text-blue-600 hover:underline">&larr; Back home</a>
+      <Link href="/" className="text-blue-600 hover:underline">&larr; Back home</Link>
     </div>
   );
 }

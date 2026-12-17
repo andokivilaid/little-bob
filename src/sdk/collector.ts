@@ -1,14 +1,20 @@
 import { PageSnapshot, SnapshotElement } from '../shared/contracts';
 
-let currentDocumentId = crypto.randomUUID();
+const currentDocumentId = crypto.randomUUID();
 let currentNavigationId = crypto.randomUUID();
 let revision = 0;
 const elementRegistry = new Map<string, Element>();
 let nextElementId = 1;
 let currentConfig: any = {};
 
+const INTERACTIVE_SELECTOR =
+  'input, select, textarea, button, a, summary, [role="button"], [role="link"], [role="tab"], [role="menuitem"], [role="checkbox"], [role="switch"], [contenteditable="true"]';
+
+const WIDGET_IGNORE_SELECTOR =
+  '[data-agent-ignore], #website-agent-widget, #agent-cursor, #agent-cursor-highlight';
+
 export function setConfig(cfg: any) {
-  currentConfig = cfg;
+  currentConfig = cfg || {};
 }
 
 export function resetNavigation() {
@@ -40,64 +46,165 @@ function isElementVisible(el: HTMLElement) {
   );
 }
 
+function resolveElementLabel(el: Element): string {
+  const htmlEl = el as HTMLElement;
+  const ariaLabel = el.getAttribute('aria-label')?.trim();
+  if (ariaLabel) return ariaLabel;
+
+  if (el.id) {
+    try {
+      const escapedId = el.id.replace(/"/g, '\\"');
+      const forLabel = document.querySelector(`label[for="${escapedId}"]`);
+      const forText = (forLabel as HTMLElement | null)?.innerText || forLabel?.textContent;
+      if (forText?.trim()) return forText.trim().slice(0, 80);
+    } catch {
+      // Ignore invalid selector
+    }
+  }
+
+  const closestLabel = el.closest('label');
+  if (closestLabel) {
+    const labelText = (closestLabel as HTMLElement).innerText || closestLabel.textContent;
+    if (labelText?.trim()) return labelText.trim().slice(0, 80);
+  }
+
+  const placeholder = el.getAttribute('placeholder')?.trim();
+  if (placeholder) return placeholder;
+
+  const title = el.getAttribute('title')?.trim();
+  if (title) return title;
+
+  const name = (htmlEl as any).name;
+  if (typeof name === 'string' && name.trim()) return name.trim();
+
+  if (htmlEl.id) return htmlEl.id;
+
+  const innerText = (htmlEl.innerText || htmlEl.textContent || '').trim();
+  return innerText ? innerText.slice(0, 80) : '';
+}
+
+function findNearestSection(el: Element): string | undefined {
+  const fieldset = el.closest('fieldset');
+  if (fieldset) {
+    const legend = fieldset.querySelector('legend');
+    const legendText = ((legend as HTMLElement | null)?.innerText || legend?.textContent || '').trim();
+    if (legendText) return legendText.slice(0, 80);
+  }
+
+  let current: Element | null = el.parentElement;
+  let depth = 0;
+  while (current && current !== document.body && current !== document.documentElement && depth < 6) {
+    const heading = current.querySelector('h1, h2, h3, h4, h5, h6');
+    if (heading && !heading.closest(WIDGET_IGNORE_SELECTOR)) {
+      const text = ((heading as HTMLElement).innerText || heading.textContent || '').trim();
+      if (text) return text.slice(0, 80);
+    }
+    current = current.parentElement;
+    depth++;
+  }
+  return undefined;
+}
+
+function isExcludedByConfig(el: Element): boolean {
+  if (!currentConfig.excludeSelectors) return false;
+  const selectors = String(currentConfig.excludeSelectors)
+    .split(',')
+    .map((s: string) => s.trim())
+    .filter(Boolean);
+  for (const sel of selectors) {
+    try {
+      if (el.closest(sel)) return true;
+    } catch {
+      // Invalid selector
+    }
+  }
+  return false;
+}
+
+function collectSiteLinks(origin: string): Array<{ text: string; href: string; path: string }> {
+  const links: Array<{ text: string; href: string; path: string }> = [];
+  const seen = new Set<string>();
+  const anchors = Array.from(document.querySelectorAll('a[href]'));
+
+  for (const a of anchors) {
+    if (links.length >= 40) break;
+    if (a.closest(WIDGET_IGNORE_SELECTOR) || isExcludedByConfig(a)) continue;
+
+    const rawHref = a.getAttribute('href')?.trim();
+    if (!rawHref || rawHref.startsWith('#') || rawHref.startsWith('javascript:') || rawHref.startsWith('mailto:') || rawHref.startsWith('tel:')) {
+      continue;
+    }
+
+    try {
+      const parsed = new URL(rawHref, window.location.href);
+      if (parsed.origin !== origin) continue;
+      if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') continue;
+
+      const dedupeKey = `${parsed.pathname}${parsed.search}`;
+      if (seen.has(dedupeKey)) continue;
+      seen.add(dedupeKey);
+
+      const htmlA = a as HTMLElement;
+      const text = (htmlA.innerText || htmlA.textContent || a.getAttribute('aria-label') || '').trim().slice(0, 80) || parsed.pathname;
+      links.push({
+        text,
+        href: sanitizeUrl(`${parsed.origin}${parsed.pathname}${parsed.search}`),
+        path: parsed.pathname,
+      });
+    } catch {
+      // Ignore malformed URLs
+    }
+  }
+
+  return links;
+}
+
 export function collectSnapshot(): PageSnapshot {
   revision++;
   const url = window.location.href;
   const origin = window.location.origin;
   const path = window.location.pathname;
-  
-  const rawElements = Array.from(document.querySelectorAll('input, select, textarea, button, a'));
+
+  const rawElements = Array.from(document.querySelectorAll(INTERACTIVE_SELECTOR));
   const elements: SnapshotElement[] = [];
 
   for (const el of rawElements) {
-    if (el.closest('[data-agent-ignore]')) continue;
-    let excludedByConfig = false;
-    if (currentConfig.excludeSelectors) {
-      const selectors = currentConfig.excludeSelectors.split(',').map((s: string) => s.trim()).filter(Boolean);
-      for (const sel of selectors) {
-        try {
-          if (el.closest(sel)) {
-            excludedByConfig = true;
-            break;
-          }
-        } catch (e) {
-          // Invalid selector
-        }
-      }
-    }
-    if (excludedByConfig) continue;
-    
+    if (el.closest(WIDGET_IGNORE_SELECTOR)) continue;
+    if (isExcludedByConfig(el)) continue;
+
     let elId = el.getAttribute('data-agent-id');
     if (!elId) {
       elId = `el_${nextElementId++}`;
       el.setAttribute('data-agent-id', elId);
-      elementRegistry.set(elId, el);
-    } else {
-      elementRegistry.set(elId, el);
     }
+    elementRegistry.set(elId, el);
 
     const htmlEl = el as HTMLElement;
     const isVisible = isElementVisible(htmlEl);
-    let visibility: 'visible' | 'offscreen' | 'hidden' = isVisible ? 'visible' : 'hidden';
+    const visibility: 'visible' | 'offscreen' | 'hidden' = isVisible ? 'visible' : 'hidden';
 
-    let tag = el.tagName.toLowerCase();
-    let role = el.getAttribute('role') || tag;
-    let label = htmlEl.getAttribute('aria-label') || (htmlEl as any).name || htmlEl.id || htmlEl.innerText || '';
-    
+    const tag = el.tagName.toLowerCase();
+    const role = el.getAttribute('role') || tag;
+    const label = resolveElementLabel(el);
+
     let isRedacted = false;
-    if (el.hasAttribute('data-agent-redact') || (el as HTMLInputElement).type === 'password' || (el as HTMLInputElement).type === 'hidden') {
+    if (
+      el.hasAttribute('data-agent-redact') ||
+      (el as HTMLInputElement).type === 'password' ||
+      (el as HTMLInputElement).type === 'hidden'
+    ) {
       isRedacted = true;
     }
     if (!isRedacted && currentConfig.redactSelectors) {
-       try {
-         if (el.matches(currentConfig.redactSelectors)) {
-           isRedacted = true;
-         }
-       } catch (e) {
-         // Invalid selector
-       }
+      try {
+        if (el.matches(currentConfig.redactSelectors)) {
+          isRedacted = true;
+        }
+      } catch {
+        // Invalid selector
+      }
     }
-    
+
     let valueExposure: 'included' | 'omitted' | 'redacted' = 'included';
     let presence: 'empty' | 'filled' | 'redacted' | 'unavailable' = 'empty';
     let value: string | undefined = undefined;
@@ -108,14 +215,18 @@ export function collectSnapshot(): PageSnapshot {
       const inputEl = el as HTMLInputElement;
       value = inputEl.value;
       if (value) presence = 'filled';
-      
+
       if (tag === 'input' && (inputEl.type === 'checkbox' || inputEl.type === 'radio')) {
         checked = inputEl.checked;
       }
-      
+
       if (tag === 'select') {
         const selectEl = el as HTMLSelectElement;
-        options = Array.from(selectEl.options).map(o => ({ value: o.value, label: o.text, selected: o.selected }));
+        options = Array.from(selectEl.options).map(o => ({
+          value: o.value,
+          label: o.text,
+          selected: o.selected,
+        }));
       }
 
       if (isRedacted) {
@@ -124,9 +235,29 @@ export function collectSnapshot(): PageSnapshot {
         presence = 'redacted';
         options = undefined;
       }
+    } else if (el.getAttribute('contenteditable') === 'true') {
+      const textVal = (htmlEl.innerText || htmlEl.textContent || '').trim();
+      if (textVal) {
+        presence = isRedacted ? 'redacted' : 'filled';
+        if (isRedacted) {
+          valueExposure = 'redacted';
+        } else {
+          value = textVal.slice(0, 500);
+        }
+      }
     }
 
-    let validationError = (el as HTMLInputElement).validationMessage || undefined;
+    const validationError = (el as HTMLInputElement).validationMessage || undefined;
+    const rawRect = htmlEl.getBoundingClientRect();
+    const rect =
+      rawRect.width > 0 || rawRect.height > 0
+        ? {
+            x: Math.round(rawRect.x ?? rawRect.left ?? 0),
+            y: Math.round(rawRect.y ?? rawRect.top ?? 0),
+            width: Math.round(rawRect.width),
+            height: Math.round(rawRect.height),
+          }
+        : undefined;
 
     elements.push({
       elementId: elId,
@@ -144,25 +275,37 @@ export function collectSnapshot(): PageSnapshot {
       options,
       validationError,
       href: el.getAttribute('href') || undefined,
+      placeholder: el.getAttribute('placeholder') || undefined,
+      inputType: tag === 'input' ? (el as HTMLInputElement).type || 'text' : undefined,
+      section: findNearestSection(el),
+      rect,
     });
   }
 
   const clone = document.body.cloneNode(true) as HTMLElement;
-  clone.querySelectorAll('script, style, noscript, [data-agent-ignore], #website-agent-widget, #agent-cursor, #agent-cursor-highlight').forEach(el => el.remove());
+  clone
+    .querySelectorAll('script, style, noscript, [data-agent-ignore], #website-agent-widget, #agent-cursor, #agent-cursor-highlight')
+    .forEach(el => el.remove());
 
   if (currentConfig.excludeSelectors) {
-    const selectors = currentConfig.excludeSelectors.split(',').map((s: string) => s.trim()).filter(Boolean);
+    const selectors = String(currentConfig.excludeSelectors)
+      .split(',')
+      .map((s: string) => s.trim())
+      .filter(Boolean);
     for (const sel of selectors) {
       try {
         clone.querySelectorAll(sel).forEach(el => el.remove());
-      } catch (e) {
+      } catch {
         // Invalid selector
       }
     }
   }
 
-  const headings = Array.from(clone.querySelectorAll('h1, h2, h3')).map(h => (h as HTMLElement).innerText).filter(Boolean);
-  const mainText = clone.textContent || "";
+  const headings = Array.from(clone.querySelectorAll('h1, h2, h3'))
+    .map(h => ((h as HTMLElement).innerText || h.textContent || '').trim())
+    .filter(Boolean);
+  const mainText = clone.textContent || '';
+  const siteLinks = collectSiteLinks(origin);
 
   return {
     schemaVersion: 1,
@@ -181,7 +324,8 @@ export function collectSnapshot(): PageSnapshot {
     mainText,
     coverage: { truncated: false, unreadableFrames: 0, unsupportedControls: 0 },
     elements,
-    forms: []
+    forms: [],
+    siteLinks,
   };
 }
 
